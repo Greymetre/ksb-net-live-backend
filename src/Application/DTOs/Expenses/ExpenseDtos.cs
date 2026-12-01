@@ -12,6 +12,8 @@ public sealed class ExpenseFilterDto
     public int? Status { get; set; }
     public string? StartDate { get; set; }
     public string? EndDate { get; set; }
+    /// <summary>Jan-Dec year of the expense date. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
     public ulong? ExpenseId { get; set; }
     public string? Search { get; set; }
     /// <summary>"Y", "N" or nothing at all - see Domain.Services.EmployeeStatus.</summary>

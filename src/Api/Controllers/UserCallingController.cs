@@ -114,8 +114,9 @@ SELECT CONVERT(varchar(10), report_date, 23) AS report_date, CONVERT(varchar(10)
     r30_count, r60_count, r90_count, total_retailer_registered, total_retailer_order_active, total_retailer_order_inactive, total_influencer_registered,
     COALESCE(month_target,0) AS month_target, COALESCE(month_achievement,0) AS month_achievement,
     COALESCE(ytd_target,0) AS ytd_target, COALESCE(ytd_achievement,0) AS ytd_achievement,
-    calling_remark
-FROM dbo.user_calling_report
+    calling_remark,
+    (SELECT TOP 1 u.name FROM users u WHERE u.id = r.created_by) AS created_by_name
+FROM dbo.user_calling_report r
 WHERE report_date BETWEEN @start AND @end
   AND calling_remark IS NOT NULL AND LTRIM(RTRIM(calling_remark)) <> ''
 ORDER BY report_date DESC, id DESC;",
@@ -125,12 +126,12 @@ ORDER BY report_date DESC, id DESC;",
             "Date of Joining", "Punchin Time", "Punchout Time", "Total Working Time", "Working Type",
             "First Customer Checkin Time", "Last Customer Checkout Time", "Total Visit", "Total Order Value",
             "R-30 Count", "R-60 Count", "R-90+ Count", "Total Retailer Registered", "Total Retailer Order In Active", "Total Retailer Order In Inactive",
-            "Total Influencer Registered", "Month Target (Lac)", "Month Achievement (Lac)", "YTD Target (Lac)", "YTD Achievement (Lac)", "Calling Remark" };
+            "Total Influencer Registered", "Month Target (Lac)", "Month Achievement (Lac)", "YTD Target (Lac)", "YTD Achievement (Lac)", "Calling Remark", "Created By" };
         var keys = new[] { "report_date", "calling_date", "zone", "branch", "employee_code", "employee_name", "designation", "head_quarters",
             "date_of_joining", "punchin_time", "punchout_time", "total_working_time", "working_type",
             "first_customer_checkin_time", "last_customer_checkout_time", "total_visit", "total_order_value",
             "r30_count", "r60_count", "r90_count", "total_retailer_registered", "total_retailer_order_active", "total_retailer_order_inactive",
-            "total_influencer_registered", "month_target", "month_achievement", "ytd_target", "ytd_achievement", "calling_remark" };
+            "total_influencer_registered", "month_target", "month_achievement", "ytd_target", "ytd_achievement", "calling_remark", "created_by_name" };
         return BuildWorkbook("Calling Report", headers, keys, rows, "Calling_Report.xlsx");
     }
 

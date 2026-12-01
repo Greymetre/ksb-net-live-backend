@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Api.Extensions;
 using Api.Filters;
+using Application.Common;
 using Domain.Entities;
 using Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -37,12 +38,13 @@ public sealed class AppDocumentsController : ControllerBase
         [FromQuery] string? search,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
+        [FromQuery] int? financialYear = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = _db.AppDocuments.AsNoTracking();
+        var query = _db.AppDocuments.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();

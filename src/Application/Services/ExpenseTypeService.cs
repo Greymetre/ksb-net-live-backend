@@ -18,8 +18,8 @@ public sealed class ExpenseTypeService : IExpenseTypeService
         _repository = repository;
     }
 
-    public async Task<LaravelApiResponse> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("expenses_types", await _repository.GetExpenseTypesAsync(search, cancellationToken));
+    public async Task<LaravelApiResponse> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>
+        LaravelApiResponse.Success("expenses_types", await _repository.GetExpenseTypesAsync(search, cancellationToken, financialYear));
 
     public async Task<LaravelApiResponse> GetExpenseTypeAsync(ulong id, CancellationToken cancellationToken) =>
         LaravelApiResponse.Success("expenses_type", await GetOrThrowAsync(_repository.GetExpenseTypeDtoAsync(id, cancellationToken), "Expense Type not found"));

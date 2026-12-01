@@ -45,6 +45,8 @@ public sealed class RedemptionDto
 public sealed class RedemptionFilterDto
 {
     public string? Search { get; set; }
+    /// <summary>Jan-Dec year the redemption was requested in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
     public int? Status { get; set; }
     public string? RedeemMode { get; set; }
 

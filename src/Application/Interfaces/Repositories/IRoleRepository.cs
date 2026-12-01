@@ -4,7 +4,7 @@ namespace Application.Interfaces.Repositories;
 
 public interface IRoleRepository
 {
-    Task<(IReadOnlyCollection<RoleDto> Rows, int Total)> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken);
+    Task<(IReadOnlyCollection<RoleDto> Rows, int Total)> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null);
     Task<RoleDto?> GetRoleAsync(ulong id, CancellationToken cancellationToken);
     Task<RoleDto> CreateRoleAsync(RoleRequestDto request, CancellationToken cancellationToken);
     Task<RoleDto?> UpdateRoleAsync(ulong id, RoleRequestDto request, CancellationToken cancellationToken);

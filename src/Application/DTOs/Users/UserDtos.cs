@@ -14,6 +14,8 @@ public sealed class UserExportFiltersDto
     public string? BranchId { get; set; }
     public ulong? DepartmentId { get; set; }
     public ulong? DesignationId { get; set; }
+    /// <summary>Jan-Dec year the user was created in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
 }
 
 public sealed class UserListFiltersDto
@@ -27,6 +29,8 @@ public sealed class UserListFiltersDto
     public string? BranchId { get; set; }
     public ulong? DepartmentId { get; set; }
     public ulong? DesignationId { get; set; }
+    /// <summary>Jan-Dec year the user was created in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
 }
 
 public sealed class UserRoleDto

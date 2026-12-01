@@ -43,8 +43,8 @@ public sealed class HrController : ControllerBase
     [RequirePermission("holiday.view")]
     [HttpGet("holidays")]
     [HttpGet("holiday")]
-    public async Task<IActionResult> Holidays([FromQuery] string? search, [FromQuery(Name = "holiday_for")] string? holidayFor, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong[] divisionIds, CancellationToken cancellationToken) =>
-        Ok(await _hrService.GetHolidaysAsync(new HolidayListFilterDto { Search = search, HolidayFor = holidayFor, BranchId = branchId, DivisionIds = divisionIds }, cancellationToken));
+    public async Task<IActionResult> Holidays([FromQuery] string? search, [FromQuery(Name = "holiday_for")] string? holidayFor, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _hrService.GetHolidaysAsync(new HolidayListFilterDto { FinancialYear = financialYear, Search = search, HolidayFor = holidayFor, BranchId = branchId, DivisionIds = divisionIds }, cancellationToken));
 
     [RequirePermission("holiday.view")]
     [HttpGet("holidays/{id}")]
@@ -74,16 +74,16 @@ public sealed class HrController : ControllerBase
 
     [RequirePermission("holiday.export")]
     [HttpGet("holidays/export")]
-    public async Task<IActionResult> ExportHolidays([FromQuery] string? search, [FromQuery(Name = "holiday_for")] string? holidayFor, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong[] divisionIds, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportHolidays([FromQuery] string? search, [FromQuery(Name = "holiday_for")] string? holidayFor, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _hrService.ExportHolidaysAsync(new HolidayListFilterDto { Search = search, HolidayFor = holidayFor, BranchId = branchId, DivisionIds = divisionIds }, cancellationToken);
+        var file = await _hrService.ExportHolidaysAsync(new HolidayListFilterDto { FinancialYear = financialYear, Search = search, HolidayFor = holidayFor, BranchId = branchId, DivisionIds = divisionIds }, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
     [RequirePermission("leave.view")]
     [HttpGet("leaves")]
-    public async Task<IActionResult> Leaves([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? status, [FromQuery] string? search, CancellationToken cancellationToken) =>
-        Ok(await _hrService.GetLeavesAsync(new LeaveListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, StartDate = startDate, EndDate = endDate, Status = status, Search = search }, cancellationToken));
+    public async Task<IActionResult> Leaves([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? status, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _hrService.GetLeavesAsync(new LeaveListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, StartDate = startDate, EndDate = endDate, Status = status, Search = search }, cancellationToken));
 
     [RequirePermission("leave.create")]
     [HttpPost("leaves")]
@@ -120,16 +120,16 @@ public sealed class HrController : ControllerBase
     [RequirePermission("leave.export")]
     [HttpGet("leaves-export")]
     [HttpGet("leaves/export")]
-    public async Task<IActionResult> ExportLeaves([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? status, [FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportLeaves([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? status, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _hrService.ExportLeavesAsync(new LeaveListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, StartDate = startDate, EndDate = endDate, Status = status, Search = search }, cancellationToken);
+        var file = await _hrService.ExportLeavesAsync(new LeaveListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, StartDate = startDate, EndDate = endDate, Status = status, Search = search }, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
     [RequirePermission("tour.view")]
     [HttpGet("tours")]
-    public async Task<IActionResult> Tours([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? search, CancellationToken cancellationToken) =>
-        Ok(await _hrService.GetToursAsync(new TourListFilterDto { ExecutiveId = executiveId, DivisionIds = divisionIds, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Search = search }, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> Tours([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _hrService.GetToursAsync(new TourListFilterDto { FinancialYear = financialYear, ExecutiveId = executiveId, DivisionIds = divisionIds, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Search = search }, CurrentUserId(), cancellationToken));
 
     [RequirePermission("tour.view")]
     [HttpGet("tours/{id}")]
@@ -181,9 +181,9 @@ public sealed class HrController : ControllerBase
     [RequirePermission("tour.export")]
     [HttpGet("tours-download")]
     [HttpGet("tours/export")]
-    public async Task<IActionResult> ExportTours([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportTours([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "division_id")] ulong[] divisionIds, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _hrService.ExportToursAsync(new TourListFilterDto { ExecutiveId = executiveId, DivisionIds = divisionIds, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Search = search }, CurrentUserId(), cancellationToken);
+        var file = await _hrService.ExportToursAsync(new TourListFilterDto { FinancialYear = financialYear, ExecutiveId = executiveId, DivisionIds = divisionIds, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Search = search }, CurrentUserId(), cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -209,8 +209,8 @@ public sealed class HrController : ControllerBase
     [RequirePermission("attendance.view")]
     [HttpGet("attendances")]
     [HttpGet("attendancesInfo")]
-    public async Task<IActionResult> Attendances([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? active, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] string? status, [FromQuery] string? type, [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 10, CancellationToken cancellationToken = default) =>
-        Ok(await _hrService.GetAttendancesAsync(new AttendanceListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = active ?? employeeStatus, Status = status, Type = type, Search = search, Page = page, PageSize = pageSize }, cancellationToken));
+    public async Task<IActionResult> Attendances([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? active, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] string? status, [FromQuery] string? type, [FromQuery] string? search, [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 10, [FromQuery] int? financialYear = null, CancellationToken cancellationToken = default) =>
+        Ok(await _hrService.GetAttendancesAsync(new AttendanceListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = active ?? employeeStatus, Status = status, Type = type, Search = search, Page = page, PageSize = pageSize }, cancellationToken));
 
     [RequirePermission("attendance.view")]
     [HttpGet("attendance-plan")]
@@ -271,23 +271,23 @@ public sealed class HrController : ControllerBase
     [RequirePermission("attendance.export")]
     [HttpGet("attendance-download")]
     [HttpGet("attendances/export")]
-    public async Task<IActionResult> ExportAttendances([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? active, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] string? status, [FromQuery] string? type, [FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportAttendances([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery] string? active, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] string? status, [FromQuery] string? type, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _hrService.ExportAttendancesAsync(new AttendanceListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = active ?? employeeStatus, Status = status, Type = type, Search = search }, cancellationToken);
+        var file = await _hrService.ExportAttendancesAsync(new AttendanceListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = active ?? employeeStatus, Status = status, Type = type, Search = search }, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
     [RequirePermission("attendance_summary.view")]
     [HttpGet("attendance-summary")]
-    public async Task<IActionResult> AttendanceSummary([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery(Name = "employee_status")] string? employeeStatus, CancellationToken cancellationToken) =>
-        Ok(await _hrService.GetAttendanceSummaryAsync(new AttendanceListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = employeeStatus }, cancellationToken));
+    public async Task<IActionResult> AttendanceSummary([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _hrService.GetAttendanceSummaryAsync(new AttendanceListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = employeeStatus }, cancellationToken));
 
     [RequirePermission("attendance_summary.export")]
     [HttpGet("attendancesummary-download")]
     [HttpGet("attendance-summary/export")]
-    public async Task<IActionResult> ExportAttendanceSummary([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery(Name = "employee_status")] string? employeeStatus, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportAttendanceSummary([FromQuery(Name = "executive_id")] ulong? executiveId, [FromQuery(Name = "branch_id")] ulong? branchId, [FromQuery(Name = "division_id")] ulong? divisionId, [FromQuery(Name = "designation_id")] ulong? designationId, [FromQuery(Name = "start_date")] DateTime? startDate, [FromQuery(Name = "end_date")] DateTime? endDate, [FromQuery(Name = "employee_status")] string? employeeStatus, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _hrService.ExportAttendanceSummaryAsync(new AttendanceListFilterDto { ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = employeeStatus }, cancellationToken);
+        var file = await _hrService.ExportAttendanceSummaryAsync(new AttendanceListFilterDto { FinancialYear = financialYear, ActorUserId = CurrentUserId(), ExecutiveId = executiveId, BranchId = branchId, DivisionId = divisionId, DesignationId = designationId, StartDate = startDate, EndDate = endDate, Active = employeeStatus }, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 

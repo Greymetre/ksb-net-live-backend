@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Text.Json;
 using Application.DTOs.LoyaltySchemes;
 using Application.Interfaces.Repositories;
@@ -47,6 +48,8 @@ public sealed class LoyaltySchemeRepository : ILoyaltySchemeRepository
                 _ => query.Where(x => x.Status == status && x.EndDate >= today)
             };
         }
+
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.StartDate);
 
         var schemes = await query
             .Include(x => x.Slabs)

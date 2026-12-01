@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.Orders;
 using Application.DTOs.Users;
 using Application.Interfaces.Repositories;
@@ -137,12 +138,14 @@ public sealed class OrderRepository : IOrderRepository
     public async Task<OrderDto?> GetOrderAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken) =>
         (await GetOrdersAsync(new OrderFilterDto { ActorUserId = actorUserId }, cancellationToken)).FirstOrDefault(x => x.Id == id);
 
-    public async Task<IReadOnlyCollection<OrderDispatchDto>> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null)
+    public async Task<IReadOnlyCollection<OrderDispatchDto>> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null)
     {
         var orders = _dbContext.Orders.AsNoTracking();
         orders = await ApplyVisibilityAsync(orders, actorUserId, cancellationToken);
         if (string.Equals(mode, "cancelled", StringComparison.OrdinalIgnoreCase))
         {
+            // A cancelled line's date is when the order was cancelled - its last update.
+            orders = orders.WhereFinancialYear(financialYear, x => x.UpdatedAt);
             return await (from order in orders
                           join detail in _dbContext.OrderDetails.AsNoTracking() on order.Id equals detail.OrderId
                           join productRow in _dbContext.Products.AsNoTracking() on detail.ProductId equals productRow.Id into products
@@ -165,7 +168,7 @@ public sealed class OrderRepository : IOrderRepository
                               CreatedAt = order.UpdatedAt
                           }).Take(MaxRows).ToArrayAsync(cancellationToken);
         }
-        var query = from sale in _dbContext.Sales.AsNoTracking()
+        var query = from sale in _dbContext.Sales.AsNoTracking().WhereFinancialYear(financialYear, x => x.DispatchDate)
                     join order in orders on sale.OrderId equals order.Id
                     where sale.DeletedAt == null && (customerId == null || sale.BuyerId == customerId)
                     orderby sale.DispatchDate descending, sale.Id descending
@@ -670,6 +673,7 @@ public sealed class OrderRepository : IOrderRepository
         if (filter.PendingStatus.HasValue) query = filter.PendingStatus.Value == 0 ? query.Where(x => x.StatusId == null) : query.Where(x => x.StatusId == (ulong)filter.PendingStatus.Value);
         if (filter.StartDate.HasValue) query = query.Where(x => x.OrderDate >= filter.StartDate.Value.Date);
         if (filter.EndDate.HasValue) query = query.Where(x => x.OrderDate <= filter.EndDate.Value.Date);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.OrderDate);
         // Orders holding at least one product of the segment - the product's own segment in the
         // product master (the stored line segment is empty on older lines).
         if (filter.SegmentId.HasValue)

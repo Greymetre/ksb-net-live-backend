@@ -31,6 +31,8 @@ public sealed class DealerFeedbackListFilter
     public string? Search { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
+    /// <summary>Jan-Dec year the feedback was given in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 10;
     /// <summary>Export reads every scoped row in one go, so paging is skipped.</summary>

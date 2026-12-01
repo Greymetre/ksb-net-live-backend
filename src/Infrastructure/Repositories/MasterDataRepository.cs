@@ -30,15 +30,16 @@ public sealed class MasterDataRepository : IMasterDataRepository
         _dbContext = dbContext;
     }
 
-    public async Task<PagedResult<CountryDto>> GetCountriesPagedAsync(string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<PagedResult<CountryDto>> GetCountriesPagedAsync(string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var all = await GetCountriesAsync(search, cancellationToken, includeInactive);
+        var all = await GetCountriesAsync(search, cancellationToken, includeInactive, financialYear);
         return Page(all, page, pageSize);
     }
 
-    public async Task<IReadOnlyCollection<CountryDto>> GetCountriesAsync(string? search, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<IReadOnlyCollection<CountryDto>> GetCountriesAsync(string? search, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var query = _dbContext.Countries.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"));
+        var query = _dbContext.Countries.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"))
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var countryTerm = search.Trim();
@@ -67,9 +68,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return country is null ? null : ToCountryDto(country);
     }
 
-    public async Task<IReadOnlyCollection<CountryExportRowDto>> ExportCountriesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CountryExportRowDto>> ExportCountriesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
         return await _dbContext.Countries.AsNoTracking()
+            .WhereFinancialYear(financialYear, x => x.CreatedAt)
             .OrderByDescending(x => x.Id)
             .Select(x => new CountryExportRowDto { Id = x.Id, CountryName = x.CountryName })
             .ToListAsync(cancellationToken);
@@ -131,15 +133,16 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<PagedResult<StateDto>> GetStatesPagedAsync(ulong? countryId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<PagedResult<StateDto>> GetStatesPagedAsync(ulong? countryId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var all = await GetStatesAsync(countryId, search, cancellationToken, includeInactive);
+        var all = await GetStatesAsync(countryId, search, cancellationToken, includeInactive, financialYear);
         return Page(all, page, pageSize);
     }
 
-    public async Task<IReadOnlyCollection<StateDto>> GetStatesAsync(ulong? countryId, string? search, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<IReadOnlyCollection<StateDto>> GetStatesAsync(ulong? countryId, string? search, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var query = _dbContext.States.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"));
+        var query = _dbContext.States.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"))
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (countryId.HasValue) query = query.Where(x => x.CountryId == countryId);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -174,10 +177,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return state is null ? null : ToStateDto(state);
     }
 
-    public async Task<IReadOnlyCollection<StateExportRowDto>> ExportStatesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<StateExportRowDto>> ExportStatesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
         return await (
-            from state in _dbContext.States.AsNoTracking()
+            from state in _dbContext.States.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt)
             join country in _dbContext.Countries.AsNoTracking() on state.CountryId equals country.Id into countryJoin
             from country in countryJoin.DefaultIfEmpty()
             orderby state.Id descending
@@ -252,15 +255,16 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<PagedResult<DistrictDto>> GetDistrictsPagedAsync(ulong? stateId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<PagedResult<DistrictDto>> GetDistrictsPagedAsync(ulong? stateId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var all = await GetDistrictsAsync(stateId, search, cancellationToken, includeInactive);
+        var all = await GetDistrictsAsync(stateId, search, cancellationToken, includeInactive, financialYear);
         return Page(all, page, pageSize);
     }
 
-    public async Task<IReadOnlyCollection<DistrictDto>> GetDistrictsAsync(ulong? stateId, string? search, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<IReadOnlyCollection<DistrictDto>> GetDistrictsAsync(ulong? stateId, string? search, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var query = _dbContext.Districts.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"));
+        var query = _dbContext.Districts.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"))
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (stateId.HasValue) query = query.Where(x => x.StateId == stateId);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -293,10 +297,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return district is null ? null : ToDistrictDto(district);
     }
 
-    public async Task<IReadOnlyCollection<DistrictExportRowDto>> ExportDistrictsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<DistrictExportRowDto>> ExportDistrictsAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
         return await (
-            from district in _dbContext.Districts.AsNoTracking()
+            from district in _dbContext.Districts.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt)
             join state in _dbContext.States.AsNoTracking() on district.StateId equals state.Id into stateJoin
             from state in stateJoin.DefaultIfEmpty()
             orderby district.Id descending
@@ -369,9 +373,9 @@ public sealed class MasterDataRepository : IMasterDataRepository
     }
 
     // Cities is the largest master table, so only one page is counted and projected.
-    public async Task<PagedResult<CityDto>> GetCitiesPagedAsync(ulong? stateId, ulong? districtId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<PagedResult<CityDto>> GetCitiesPagedAsync(ulong? stateId, ulong? districtId, string? search, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var query = FilteredCities(stateId, districtId, search, includeInactive);
+        var query = FilteredCities(stateId, districtId, search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt);
         page = Pagination.Page(page);
         pageSize = Pagination.PageSize(pageSize);
         var total = await query.LongCountAsync(cancellationToken);
@@ -446,10 +450,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<CityExportRowDto>> ExportCitiesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CityExportRowDto>> ExportCitiesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
         return await (
-            from city in _dbContext.Cities.AsNoTracking()
+            from city in _dbContext.Cities.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt)
             join district in _dbContext.Districts.AsNoTracking() on city.DistrictId equals district.Id into districtJoin
             from district in districtJoin.DefaultIfEmpty()
             join state in _dbContext.States.AsNoTracking() on district.StateId equals state.Id into stateJoin
@@ -544,9 +548,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<PagedResult<PincodeDto>> GetPincodesAsync(ulong? cityId, string? pincode, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<PagedResult<PincodeDto>> GetPincodesAsync(ulong? cityId, string? pincode, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var query = _dbContext.Pincodes.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"));
+        var query = _dbContext.Pincodes.AsNoTracking().Where(x => x.DeletedAt == null && (includeInactive || x.Active == "Y"))
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (cityId.HasValue) query = query.Where(x => x.CityId == cityId);
         if (!string.IsNullOrWhiteSpace(pincode))
         {
@@ -592,10 +597,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
                 && x.PinCode.ToLower() == normalized, cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<PincodeExportRowDto>> ExportPincodesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<PincodeExportRowDto>> ExportPincodesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
         return await (
-            from pincode in _dbContext.Pincodes.AsNoTracking()
+            from pincode in _dbContext.Pincodes.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt)
             join city in _dbContext.Cities.AsNoTracking() on pincode.CityId equals city.Id into cityJoin
             from city in cityJoin.DefaultIfEmpty()
             orderby pincode.Id descending
@@ -667,10 +672,11 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<BranchDto>> GetBranchesAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<BranchDto>> GetBranchesAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
         var zones = await ZoneNamesAsync(cancellationToken);
-        var query = _dbContext.Branches.AsNoTracking().Where(x => x.DeletedAt == null);
+        var query = _dbContext.Branches.AsNoTracking().Where(x => x.DeletedAt == null)
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var normalized = search.Trim();
@@ -700,8 +706,8 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return rows;
     }
 
-    public async Task<IReadOnlyCollection<BranchDto>> ExportBranchesAsync(CancellationToken cancellationToken) =>
-        await GetBranchesAsync(null, cancellationToken);
+    public async Task<IReadOnlyCollection<BranchDto>> ExportBranchesAsync(CancellationToken cancellationToken, int? financialYear = null) =>
+        await GetBranchesAsync(null, cancellationToken, financialYear);
 
     public async Task<BranchDto?> GetBranchAsync(ulong id, CancellationToken cancellationToken)
     {
@@ -836,9 +842,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<DivisionDto>> GetDivisionsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<DivisionDto>> GetDivisionsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = _dbContext.Divisions.AsNoTracking().Where(x => x.DeletedAt == null);
+        var query = _dbContext.Divisions.AsNoTracking().Where(x => x.DeletedAt == null)
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -861,8 +868,8 @@ public sealed class MasterDataRepository : IMasterDataRepository
             .ToListAsync(cancellationToken)).ByZone(x => x.DivisionName).ToList();
     }
 
-    public async Task<IReadOnlyCollection<DivisionDto>> ExportDivisionsAsync(CancellationToken cancellationToken) =>
-        await GetDivisionsAsync(null, cancellationToken);
+    public async Task<IReadOnlyCollection<DivisionDto>> ExportDivisionsAsync(CancellationToken cancellationToken, int? financialYear = null) =>
+        await GetDivisionsAsync(null, cancellationToken, financialYear);
 
     public async Task<DivisionDto?> GetDivisionAsync(ulong id, CancellationToken cancellationToken)
     {
@@ -945,9 +952,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<DesignationDto>> GetDesignationsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<DesignationDto>> GetDesignationsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = _dbContext.Designations.AsNoTracking().Where(x => x.DeletedAt == null);
+        var query = _dbContext.Designations.AsNoTracking().Where(x => x.DeletedAt == null)
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -970,8 +978,8 @@ public sealed class MasterDataRepository : IMasterDataRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<DesignationDto>> ExportDesignationsAsync(CancellationToken cancellationToken) =>
-        await GetDesignationsAsync(null, cancellationToken);
+    public async Task<IReadOnlyCollection<DesignationDto>> ExportDesignationsAsync(CancellationToken cancellationToken, int? financialYear = null) =>
+        await GetDesignationsAsync(null, cancellationToken, financialYear);
 
     public async Task<DesignationDto?> GetDesignationAsync(ulong id, CancellationToken cancellationToken)
     {
@@ -1054,9 +1062,10 @@ public sealed class MasterDataRepository : IMasterDataRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<DepartmentDto>> GetDepartmentsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<DepartmentDto>> GetDepartmentsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = _dbContext.Departments.AsNoTracking().Where(x => x.DeletedAt == null);
+        var query = _dbContext.Departments.AsNoTracking().Where(x => x.DeletedAt == null)
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
@@ -1079,8 +1088,8 @@ public sealed class MasterDataRepository : IMasterDataRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<DepartmentDto>> ExportDepartmentsAsync(CancellationToken cancellationToken) =>
-        await GetDepartmentsAsync(null, cancellationToken);
+    public async Task<IReadOnlyCollection<DepartmentDto>> ExportDepartmentsAsync(CancellationToken cancellationToken, int? financialYear = null) =>
+        await GetDepartmentsAsync(null, cancellationToken, financialYear);
 
     public async Task<DepartmentDto?> GetDepartmentAsync(ulong id, CancellationToken cancellationToken)
     {

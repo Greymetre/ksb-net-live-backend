@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.DealerFeedback;
 using Application.Interfaces.Repositories;
 using Domain.Entities;
@@ -99,6 +100,7 @@ public sealed class DealerFeedbackRepository : IDealerFeedbackRepository
         {
             query = query.Where(x => x.f.CreatedAt <= filter.ToDate.Value);
         }
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.f.CreatedAt);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();

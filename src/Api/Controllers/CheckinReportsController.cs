@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Security.Claims;
 using Api.Filters;
+using Application.Common;
 using Application.Interfaces.Repositories;
 using ClosedXML.Excel;
 using Infrastructure.Data;
@@ -175,6 +176,12 @@ OUTER APPLY (SELECT SUM(o.total_qty) order_qty,SUM(o.grand_total) order_value,CO
         }
         if(f.StartDate.HasValue){where.Add("ci.checkin_date>=@start");args.Add(("@start",f.StartDate.Value.Date));}
         if(f.EndDate.HasValue){where.Add("ci.checkin_date<=@end");args.Add(("@end",f.EndDate.Value.Date));}
+        if(FinancialYear.IsValid(f.FinancialYear))
+        {
+            var (yearStart, nextYear) = FinancialYear.Range(f.FinancialYear!.Value);
+            where.Add("ci.checkin_date>=@fyStart AND ci.checkin_date<@fyEnd");
+            args.Add(("@fyStart", yearStart)); args.Add(("@fyEnd", nextYear));
+        }
         if(f.UserId.HasValue){where.Add("ci.user_id=@user");args.Add(("@user",(decimal)f.UserId.Value));}
         if(f.CustomerId.HasValue){where.Add("COALESCE(ci.entity_id,ci.customer_id)=@customer");args.Add(("@customer",(decimal)f.CustomerId.Value));}
         if(f.DivisionIds is { Count: > 0 })
@@ -213,6 +220,8 @@ OUTER APPLY (SELECT SUM(o.total_qty) order_qty,SUM(o.grand_total) order_value,CO
         public string? Search { get; set; }
         [FromQuery(Name = "start_date")] public DateTime? StartDate { get; set; }
         [FromQuery(Name = "end_date")] public DateTime? EndDate { get; set; }
+        /// <summary>Jan-Dec year of the check-in date. Empty = all years.</summary>
+        [FromQuery(Name = "financialYear")] public int? FinancialYear { get; set; }
         [FromQuery(Name = "user_id")] public ulong? UserId { get; set; }
         [FromQuery(Name = "division_id")] public List<ulong> DivisionIds { get; set; } = [];
         [FromQuery(Name = "branch_id")] public ulong? BranchId { get; set; }

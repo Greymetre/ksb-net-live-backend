@@ -478,7 +478,7 @@ public sealed class HrService : IHrService
             ActorUserId = filter.ActorUserId, ExecutiveId = filter.ExecutiveId, BranchId = filter.BranchId,
             DivisionId = filter.DivisionId, Active = filter.Active, DesignationId = filter.DesignationId,
             StartDate = filter.StartDate, EndDate = filter.EndDate, Status = filter.Status, Type = filter.Type,
-            Search = filter.Search, Unpaged = true, PageSize = 200
+            Search = filter.Search, FinancialYear = filter.FinancialYear, Unpaged = true, PageSize = 200
         }, cancellationToken)).Items;
         var userNames = (await _repository.GetUsersAsync(null, cancellationToken)).ToDictionary(x => x.Id, x => x.Name);
         return Workbook("attendancereports.xlsx", ["id", "Employee Code", "Employee Name", "Employee Status", "Designation", "Branch", "Division", "Reporting Manager", "Punchin Date", "Punchin Time", "Punchout Time", "Worked Time", "Status", "Objective", "Attendance Status", "Approve/Reject Reason", "Punchin Address", "Punchout Address", "From", "Approve/Reject By"],
@@ -491,8 +491,7 @@ public sealed class HrService : IHrService
     public async Task<HrFileDto> ExportAttendanceSummaryAsync(AttendanceListFilterDto filter, CancellationToken cancellationToken)
     {
         var rows = await BuildSummaryAsync(filter, cancellationToken);
-        var start = filter.StartDate?.Date ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        var end = filter.EndDate?.Date ?? start.AddMonths(1).AddDays(-1);
+        var (start, end) = SummaryRange(filter);
         var dayHeadings = EachDate(start, end).Select(x => x.ToString("d-MMM-yyyy", CultureInfo.InvariantCulture)).ToArray();
         var headings = new[] { "user_id", "employee_code", "user_name", "employee_status", "reporting_managers" }
             .Concat(dayHeadings)
@@ -505,10 +504,26 @@ public sealed class HrService : IHrService
                 .ToArray()));
     }
 
+    /// <summary>The days the summary covers: the chosen dates, else the current month. A
+    /// financial year widens the default to the whole year and keeps chosen dates inside it.</summary>
+    private static (DateTime Start, DateTime End) SummaryRange(AttendanceListFilterDto filter)
+    {
+        if (FinancialYear.IsValid(filter.FinancialYear))
+        {
+            var (yearStart, nextYear) = FinancialYear.Range(filter.FinancialYear!.Value);
+            var yearEnd = nextYear.AddDays(-1);
+            var from = filter.StartDate?.Date is DateTime s && s > yearStart ? s : yearStart;
+            var to = filter.EndDate?.Date is DateTime e && e < yearEnd ? e : yearEnd;
+            return (from, to);
+        }
+
+        var start = filter.StartDate?.Date ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        return (start, filter.EndDate?.Date ?? start.AddMonths(1).AddDays(-1));
+    }
+
     private async Task<IReadOnlyList<AttendanceSummaryDto>> BuildSummaryAsync(AttendanceListFilterDto filter, CancellationToken cancellationToken)
     {
-        var start = filter.StartDate?.Date ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        var end = filter.EndDate?.Date ?? start.AddMonths(1).AddDays(-1);
+        var (start, end) = SummaryRange(filter);
         var users = await _repository.GetReportUsersAsync(filter, cancellationToken);
         var managerNames = (await _repository.GetUsersAsync(null, cancellationToken)).ToDictionary(x => x.Id, x => x.Name);
         var attendances = (await _repository.GetAttendanceEntitiesInRangeAsync(start, end, cancellationToken))

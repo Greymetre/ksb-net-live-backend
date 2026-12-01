@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Text.Json;
 using Application.DTOs.Redemptions;
 using Application.Interfaces.Repositories;
@@ -52,6 +53,7 @@ public sealed class RedemptionRepository : IRedemptionRepository
 
         if (filter.CustomerId.HasValue) query = query.Where(x => x.Redemption.CustomerId == filter.CustomerId.Value);
         if (filter.Status.HasValue) query = query.Where(x => x.Redemption.Status == filter.Status.Value);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.Redemption.CreatedAt);
         if (!string.IsNullOrWhiteSpace(filter.RedeemMode))
         {
             var mode = filter.RedeemMode.Trim();

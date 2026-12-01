@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.Expenses;
 using Application.DTOs.Users;
 using Application.Interfaces.Repositories;
@@ -38,7 +39,8 @@ public sealed class UserRepository : IUserRepository
             DivisionIds = filters.DivisionIds,
             BranchId = filters.BranchId,
             DepartmentId = filters.DepartmentId,
-            DesignationId = filters.DesignationId
+            DesignationId = filters.DesignationId,
+            FinancialYear = filters.FinancialYear
         });
 
         if (!string.IsNullOrWhiteSpace(filters.Search))
@@ -338,6 +340,7 @@ public sealed class UserRepository : IUserRepository
 
     private IQueryable<User> ApplyUserFilters(IQueryable<User> query, UserExportFiltersDto filters)
     {
+        query = query.WhereFinancialYear(filters.FinancialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(filters.Active))
         {
             query = query.Where(x => x.Active == filters.Active.Trim());

@@ -22,6 +22,8 @@ public sealed class CustomerKycFilterDto
     /// <summary>Limits the list to active customers - retailers who have submitted at least one
     /// loyalty invoice, at any approval stage. The second row of tiles.</summary>
     public bool InvoiceActive { get; set; }
+    /// <summary>Jan-Dec year the customer was created in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
     public ulong? ActorUserId { get; set; }
 }
 

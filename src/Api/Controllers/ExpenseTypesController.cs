@@ -21,9 +21,9 @@ public sealed class ExpenseTypesController : ControllerBase
 
     [HttpGet]
     [RequirePermission("expense_type.view")]
-    public async Task<IActionResult> GetExpenseTypes([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetExpenseTypes([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _service.GetExpenseTypesAsync(search, cancellationToken);
+        var response = await _service.GetExpenseTypesAsync(search, cancellationToken, financialYear);
         return Ok(response);
     }
 

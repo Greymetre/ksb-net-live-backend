@@ -1,4 +1,5 @@
 using System.Globalization;
+using Application.Common;
 using Application.DTOs.Expenses;
 using Application.Interfaces.Repositories;
 using Domain.Entities;
@@ -16,9 +17,9 @@ public sealed class ExpenseTypeRepository : IExpenseTypeRepository
         _dbContext = dbContext;
     }
 
-    public async Task<IReadOnlyCollection<ExpenseTypeDto>> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<ExpenseTypeDto>> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = _dbContext.ExpenseTypes.AsNoTracking();
+        var query = _dbContext.ExpenseTypes.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt);
 
         var rows = await query
             .OrderByDescending(x => x.Id)

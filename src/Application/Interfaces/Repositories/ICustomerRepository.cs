@@ -11,7 +11,7 @@ public interface ICustomerRepository
     /// <summary>The wallet point figures for one customer - earned/expected (total, regular,
     /// booster), redeemed (approved only), rejected and balance - computed exactly as the
     /// customer detail page's point cards. Used by the Wallet Report so its numbers match.</summary>
-    Task<CustomerDto> GetPointSummaryAsync(ulong customerId, CancellationToken cancellationToken);
+    Task<CustomerDto> GetPointSummaryAsync(ulong customerId, CancellationToken cancellationToken, int? financialYear = null);
 
     /// <summary>Each retailer's most recent invoice's scheme name, for the retailer export's
     /// Last Scheme column. A retailer with no invoice, or whose last invoice carries no

@@ -24,8 +24,8 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("segment.view")]
     [HttpGet("segments")]
-    public async Task<IActionResult> Segments([FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken) =>
-        Ok(await _service.GetSegmentsAsync(search, includeInactive: true, page, pageSize, cancellationToken));
+    public async Task<IActionResult> Segments([FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _service.GetSegmentsAsync(search, includeInactive: true, page, pageSize, cancellationToken, financialYear));
 
     [HttpGet("getsegments")]
     public async Task<IActionResult> SegmentOptions([FromQuery] string? search, CancellationToken cancellationToken) =>
@@ -33,9 +33,9 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("segment.export")]
     [HttpGet("segments/export")]
-    public async Task<IActionResult> ExportSegments([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportSegments([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _service.ExportSegmentsAsync(search, cancellationToken);
+        var file = await _service.ExportSegmentsAsync(search, cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -79,8 +79,8 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("family.view")]
     [HttpGet("families")]
-    public async Task<IActionResult> Families([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken) =>
-        Ok(await _service.GetFamiliesAsync(segmentId, search, includeInactive: true, page, pageSize, cancellationToken));
+    public async Task<IActionResult> Families([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _service.GetFamiliesAsync(segmentId, search, includeInactive: true, page, pageSize, cancellationToken, financialYear));
 
     [HttpGet("getfamilies")]
     public async Task<IActionResult> FamilyOptions([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery] string? search, CancellationToken cancellationToken) =>
@@ -88,9 +88,9 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("family.export")]
     [HttpGet("families/export")]
-    public async Task<IActionResult> ExportFamilies([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportFamilies([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _service.ExportFamiliesAsync(segmentId, search, cancellationToken);
+        var file = await _service.ExportFamiliesAsync(segmentId, search, cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -134,8 +134,8 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("product.view")]
     [HttpGet("products")]
-    public async Task<IActionResult> Products([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery(Name = "family_id")] ulong? familyId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken) =>
-        Ok(await _service.GetProductsAsync(segmentId, familyId, search, includeInactive: true, page, pageSize, cancellationToken));
+    public async Task<IActionResult> Products([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery(Name = "family_id")] ulong? familyId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken) =>
+        Ok(await _service.GetProductsAsync(segmentId, familyId, search, includeInactive: true, page, pageSize, cancellationToken, financialYear));
 
     // The invoice-detail product lookup is a read-only, active-only search that any
     // signed-in user may run, so it stays outside the product_access gate that guards
@@ -146,9 +146,9 @@ public sealed class ProductsController : ControllerBase
 
     [RequirePermission("product.export")]
     [HttpGet("products/export")]
-    public async Task<IActionResult> ExportProducts([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery(Name = "family_id")] ulong? familyId, [FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportProducts([FromQuery(Name = "segment_id")] ulong? segmentId, [FromQuery(Name = "family_id")] ulong? familyId, [FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _service.ExportProductsAsync(segmentId, familyId, search, BackendBaseUrl(), cancellationToken);
+        var file = await _service.ExportProductsAsync(segmentId, familyId, search, BackendBaseUrl(), cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 

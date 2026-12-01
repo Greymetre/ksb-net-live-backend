@@ -83,6 +83,12 @@ public sealed class HrRepository : IHrRepository
         }
         if (filter.BranchId.HasValue) query = query.Where(x => x.h.HolidayFor == "branch" && x.h.Branch == filter.BranchId);
         if (filter.DivisionIds is { Length: > 0 }) query = query.Where(x => x.h.HolidayFor == "division" && x.h.DivisionId.HasValue && filter.DivisionIds.Contains(x.h.DivisionId.Value));
+        if (FinancialYear.IsValid(filter.FinancialYear))
+        {
+            // holiday_date is a comma list of yyyy-MM-dd dates; a row belongs to the year if any of its dates do.
+            var yearPrefix = $"{filter.FinancialYear}-";
+            query = query.Where(x => x.h.HolidayDate != null && x.h.HolidayDate.Contains(yearPrefix));
+        }
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();
@@ -147,6 +153,12 @@ public sealed class HrRepository : IHrRepository
         if (filter.ExecutiveId.HasValue) query = query.Where(x => x.leave.UserId == filter.ExecutiveId);
         if (filter.StartDate.HasValue) query = query.Where(x => x.leave.ToDate >= filter.StartDate.Value.Date);
         if (filter.EndDate.HasValue) query = query.Where(x => x.leave.FromDate <= filter.EndDate.Value.Date);
+        if (FinancialYear.IsValid(filter.FinancialYear))
+        {
+            // Same overlap rule as the date filter: a leave that runs into the year counts.
+            var (yearStart, yearEnd) = FinancialYear.Range(filter.FinancialYear!.Value);
+            query = query.Where(x => x.leave.ToDate >= yearStart && x.leave.FromDate < yearEnd);
+        }
         if (int.TryParse(filter.Status, out var status)) query = query.Where(x => x.leave.Status == status);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -215,6 +227,7 @@ public sealed class HrRepository : IHrRepository
         if (filter.DesignationId.HasValue) query = query.Where(x => x.user.DesignationId == filter.DesignationId);
         if (filter.StartDate.HasValue) query = query.Where(x => x.tour.Date >= filter.StartDate.Value.Date);
         if (filter.EndDate.HasValue) query = query.Where(x => x.tour.Date <= filter.EndDate.Value.Date);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.tour.Date);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();
@@ -353,6 +366,7 @@ public sealed class HrRepository : IHrRepository
             query = query.Where(x => employeeStatus == Domain.Services.EmployeeStatus.Inactive ? x.user.Active == "N" : x.user.Active != "N");
         if (filter.StartDate.HasValue) query = query.Where(x => x.attendance.PunchinDate >= filter.StartDate.Value.Date);
         if (filter.EndDate.HasValue) query = query.Where(x => x.attendance.PunchinDate <= filter.EndDate.Value.Date);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.attendance.PunchinDate);
         if (int.TryParse(filter.Status, out var status)) query = query.Where(x => x.attendance.AttendanceStatus == status);
         if (string.Equals(filter.Type, "leave", StringComparison.OrdinalIgnoreCase))
             query = query.Where(x => x.attendance.WorkingType == "Full Day Leave" || x.attendance.WorkingType == "First Half Leave" || x.attendance.WorkingType == "Second Half Leave" || x.attendance.WorkingType == "Leave");

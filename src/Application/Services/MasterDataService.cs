@@ -18,13 +18,13 @@ public sealed class MasterDataService : IMasterDataService
         _repository = repository;
     }
 
-    public async Task<LaravelApiResponse> GetCountriesAsync(string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<LaravelApiResponse> GetCountriesAsync(string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
         // No page params means the caller wants the full set (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("countries", await _repository.GetCountriesAsync(search, cancellationToken, includeInactive));
+            return LaravelApiResponse.Success("countries", await _repository.GetCountriesAsync(search, cancellationToken, includeInactive, financialYear));
 
-        var result = await _repository.GetCountriesPagedAsync(search, page.Value, pageSize.Value, cancellationToken, includeInactive);
+        var result = await _repository.GetCountriesPagedAsync(search, page.Value, pageSize.Value, cancellationToken, includeInactive, financialYear);
         var response = LaravelApiResponse.Success("countries", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -32,9 +32,9 @@ public sealed class MasterDataService : IMasterDataService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportCountriesAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportCountriesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportCountriesAsync(cancellationToken);
+        var rows = await _repository.ExportCountriesAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "countrys.xlsx",
             ["id", "country_name"],
@@ -85,13 +85,13 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "Country deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetStatesAsync(ulong? countryId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<LaravelApiResponse> GetStatesAsync(ulong? countryId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
         // No page params means the caller wants the full set (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("states", await _repository.GetStatesAsync(countryId, search, cancellationToken, includeInactive));
+            return LaravelApiResponse.Success("states", await _repository.GetStatesAsync(countryId, search, cancellationToken, includeInactive, financialYear));
 
-        var result = await _repository.GetStatesPagedAsync(countryId, search, page.Value, pageSize.Value, cancellationToken, includeInactive);
+        var result = await _repository.GetStatesPagedAsync(countryId, search, page.Value, pageSize.Value, cancellationToken, includeInactive, financialYear);
         var response = LaravelApiResponse.Success("states", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -99,9 +99,9 @@ public sealed class MasterDataService : IMasterDataService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportStatesAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportStatesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportStatesAsync(cancellationToken);
+        var rows = await _repository.ExportStatesAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "states.xlsx",
             ["id", "state_name", "country_id", "country_name", "gst_code"],
@@ -165,13 +165,13 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "State deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetDistrictsAsync(ulong? stateId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<LaravelApiResponse> GetDistrictsAsync(ulong? stateId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
         // No page params means the caller wants the full set (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("districts", await _repository.GetDistrictsAsync(stateId, search, cancellationToken, includeInactive));
+            return LaravelApiResponse.Success("districts", await _repository.GetDistrictsAsync(stateId, search, cancellationToken, includeInactive, financialYear));
 
-        var result = await _repository.GetDistrictsPagedAsync(stateId, search, page.Value, pageSize.Value, cancellationToken, includeInactive);
+        var result = await _repository.GetDistrictsPagedAsync(stateId, search, page.Value, pageSize.Value, cancellationToken, includeInactive, financialYear);
         var response = LaravelApiResponse.Success("districts", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -179,9 +179,9 @@ public sealed class MasterDataService : IMasterDataService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportDistrictsAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportDistrictsAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportDistrictsAsync(cancellationToken);
+        var rows = await _repository.ExportDistrictsAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "districts.xlsx",
             ["id", "district_name", "state_id", "state_name"],
@@ -236,13 +236,13 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "District deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetCitiesAsync(ulong? stateId, ulong? districtId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<LaravelApiResponse> GetCitiesAsync(ulong? stateId, ulong? districtId, string? search, int? page, int? pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
         // No page params means the caller wants the full set (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
             return LaravelApiResponse.Success("cities", await _repository.GetCitiesAsync(stateId, districtId, search, cancellationToken, includeInactive));
 
-        var result = await _repository.GetCitiesPagedAsync(stateId, districtId, search, page.Value, pageSize.Value, cancellationToken, includeInactive);
+        var result = await _repository.GetCitiesPagedAsync(stateId, districtId, search, page.Value, pageSize.Value, cancellationToken, includeInactive, financialYear);
         var response = LaravelApiResponse.Success("cities", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -250,9 +250,9 @@ public sealed class MasterDataService : IMasterDataService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportCitiesAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportCitiesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportCitiesAsync(cancellationToken);
+        var rows = await _repository.ExportCitiesAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "cities.xlsx",
             ["id", "city_name", "district_id", "district_name", "grade", "state_id", "state_name"],
@@ -342,9 +342,9 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "City deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetPincodesAsync(ulong? cityId, string? pincode, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false)
+    public async Task<LaravelApiResponse> GetPincodesAsync(ulong? cityId, string? pincode, int page, int pageSize, CancellationToken cancellationToken, bool includeInactive = false, int? financialYear = null)
     {
-        var result = await _repository.GetPincodesAsync(cityId, pincode, page, pageSize, cancellationToken, includeInactive);
+        var result = await _repository.GetPincodesAsync(cityId, pincode, page, pageSize, cancellationToken, includeInactive, financialYear);
         var response = LaravelApiResponse.Success("pincodes", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -352,9 +352,9 @@ public sealed class MasterDataService : IMasterDataService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportPincodesAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportPincodesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportPincodesAsync(cancellationToken);
+        var rows = await _repository.ExportPincodesAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "pincodes.xlsx",
             ["id", "pincode", "city_id", "city_name"],
@@ -416,12 +416,12 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "Pincode deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetBranchesAsync(string? search, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("branches", await _repository.GetBranchesAsync(search, cancellationToken));
+    public async Task<LaravelApiResponse> GetBranchesAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>
+        LaravelApiResponse.Success("branches", await _repository.GetBranchesAsync(search, cancellationToken, financialYear));
 
-    public async Task<MasterDataFileDto> ExportBranchesAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportBranchesAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportBranchesAsync(cancellationToken);
+        var rows = await _repository.ExportBranchesAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "branch.xlsx",
             ["id", "branch_name", "zone", "active", "created_by", "created_at"],
@@ -460,12 +460,12 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "Branch deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetDivisionsAsync(string? search, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("divisions", await _repository.GetDivisionsAsync(search, cancellationToken));
+    public async Task<LaravelApiResponse> GetDivisionsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>
+        LaravelApiResponse.Success("divisions", await _repository.GetDivisionsAsync(search, cancellationToken, financialYear));
 
-    public async Task<MasterDataFileDto> ExportDivisionsAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportDivisionsAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportDivisionsAsync(cancellationToken);
+        var rows = await _repository.ExportDivisionsAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "divisions.xlsx",
             ["id", "division_name", "active", "created_by", "created_at"],
@@ -502,12 +502,12 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "Division deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetDesignationsAsync(string? search, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("designations", await _repository.GetDesignationsAsync(search, cancellationToken));
+    public async Task<LaravelApiResponse> GetDesignationsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>
+        LaravelApiResponse.Success("designations", await _repository.GetDesignationsAsync(search, cancellationToken, financialYear));
 
-    public async Task<MasterDataFileDto> ExportDesignationsAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportDesignationsAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportDesignationsAsync(cancellationToken);
+        var rows = await _repository.ExportDesignationsAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "designations.xlsx",
             ["id", "designation_name", "active", "created_by", "created_at"],
@@ -544,12 +544,12 @@ public sealed class MasterDataService : IMasterDataService
         return LaravelApiResponse.MessageOnly("success", "Designation deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetDepartmentsAsync(string? search, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("departments", await _repository.GetDepartmentsAsync(search, cancellationToken));
+    public async Task<LaravelApiResponse> GetDepartmentsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>
+        LaravelApiResponse.Success("departments", await _repository.GetDepartmentsAsync(search, cancellationToken, financialYear));
 
-    public async Task<MasterDataFileDto> ExportDepartmentsAsync(CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportDepartmentsAsync(CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.ExportDepartmentsAsync(cancellationToken);
+        var rows = await _repository.ExportDepartmentsAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "departments.xlsx",
             ["id", "name", "active", "created_by", "created_at"],

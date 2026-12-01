@@ -5,7 +5,7 @@ namespace Application.Interfaces.Services;
 
 public interface IExpenseTypeService
 {
-    Task<LaravelApiResponse> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken);
+    Task<LaravelApiResponse> GetExpenseTypesAsync(string? search, CancellationToken cancellationToken, int? financialYear = null);
     Task<LaravelApiResponse> GetExpenseTypeAsync(ulong id, CancellationToken cancellationToken);
     Task<LaravelApiResponse> GetOptionsAsync(CancellationToken cancellationToken);
     Task<LaravelApiResponse> CreateExpenseTypeAsync(ExpenseTypeRequestDto request, CancellationToken cancellationToken);

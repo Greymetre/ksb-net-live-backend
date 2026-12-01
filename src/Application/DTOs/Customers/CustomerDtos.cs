@@ -99,6 +99,8 @@ public sealed class CustomerListFilterDto
     public ulong? DealerId { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
+    /// <summary>Jan-Dec year the customer was created in. Empty = all years.</summary>
+    public int? FinancialYear { get; set; }
     public ulong? ActorUserId { get; set; }
 }
 

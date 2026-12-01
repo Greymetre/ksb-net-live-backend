@@ -1,4 +1,5 @@
 using Api.Filters;
+using Application.Common;
 using Application.DTOs.MasterData;
 using Application.Interfaces.Services;
 using Infrastructure.Data;
@@ -60,36 +61,36 @@ public sealed class MasterDataController : ControllerBase
     [Authorize]
     [RequirePermission("country.view")]
     [HttpGet("countries")]
-    public async Task<IActionResult> GetCountries([FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetCountries([FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetCountriesAsync(search, page, pageSize, cancellationToken, includeInactive: true);
+        var response = await _masterDataService.GetCountriesAsync(search, page, pageSize, cancellationToken, includeInactive: true, financialYear: financialYear);
         return Ok(response);
     }
 
     [Authorize]
     [RequirePermission("state.view")]
     [HttpGet("states")]
-    public async Task<IActionResult> GetStates([FromQuery(Name = "country_id")] ulong? countryId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetStates([FromQuery(Name = "country_id")] ulong? countryId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetStatesAsync(countryId, search, page, pageSize, cancellationToken, includeInactive: true);
+        var response = await _masterDataService.GetStatesAsync(countryId, search, page, pageSize, cancellationToken, includeInactive: true, financialYear: financialYear);
         return Ok(response);
     }
 
     [Authorize]
     [RequirePermission("district.view")]
     [HttpGet("districts")]
-    public async Task<IActionResult> GetDistricts([FromQuery(Name = "state_id")] ulong? stateId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDistricts([FromQuery(Name = "state_id")] ulong? stateId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetDistrictsAsync(stateId, search, page, pageSize, cancellationToken, includeInactive: true);
+        var response = await _masterDataService.GetDistrictsAsync(stateId, search, page, pageSize, cancellationToken, includeInactive: true, financialYear: financialYear);
         return Ok(response);
     }
 
     [Authorize]
     [RequirePermission("city.view")]
     [HttpGet("cities")]
-    public async Task<IActionResult> GetCities([FromQuery(Name = "state_id")] ulong? stateId, [FromQuery(Name = "district_id")] ulong? districtId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetCities([FromQuery(Name = "state_id")] ulong? stateId, [FromQuery(Name = "district_id")] ulong? districtId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery(Name = "page_size")] int? pageSize, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetCitiesAsync(stateId, districtId, search, page, pageSize, cancellationToken, includeInactive: true);
+        var response = await _masterDataService.GetCitiesAsync(stateId, districtId, search, page, pageSize, cancellationToken, includeInactive: true, financialYear: financialYear);
         return Ok(response);
     }
 
@@ -100,11 +101,12 @@ public sealed class MasterDataController : ControllerBase
         [FromQuery(Name = "city_id")] ulong? cityId,
         [FromQuery] string? pincode,
         [FromQuery] string? search,
+        [FromQuery] int? financialYear,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        var response = await _masterDataService.GetPincodesAsync(cityId, pincode ?? search, page, pageSize, cancellationToken, includeInactive: true);
+        var response = await _masterDataService.GetPincodesAsync(cityId, pincode ?? search, page, pageSize, cancellationToken, includeInactive: true, financialYear: financialYear);
         return Ok(response);
     }
 
@@ -112,9 +114,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("country.export")]
     [HttpGet("country-download")]
     [HttpGet("countries/export")]
-    public async Task<IActionResult> ExportCountries(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportCountries([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportCountriesAsync(cancellationToken);
+        var file = await _masterDataService.ExportCountriesAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -144,9 +146,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("state.export")]
     [HttpGet("state-download")]
     [HttpGet("states/export")]
-    public async Task<IActionResult> ExportStates(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportStates([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportStatesAsync(cancellationToken);
+        var file = await _masterDataService.ExportStatesAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -176,9 +178,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("district.export")]
     [HttpGet("district-download")]
     [HttpGet("districts/export")]
-    public async Task<IActionResult> ExportDistricts(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportDistricts([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportDistrictsAsync(cancellationToken);
+        var file = await _masterDataService.ExportDistrictsAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -208,9 +210,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("city.export")]
     [HttpGet("city-download")]
     [HttpGet("cities/export")]
-    public async Task<IActionResult> ExportCities(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportCities([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportCitiesAsync(cancellationToken);
+        var file = await _masterDataService.ExportCitiesAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -240,9 +242,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("pincode.export")]
     [HttpGet("pincode-download")]
     [HttpGet("pincodes/export")]
-    public async Task<IActionResult> ExportPincodes(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportPincodes([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportPincodesAsync(cancellationToken);
+        var file = await _masterDataService.ExportPincodesAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -541,9 +543,9 @@ public sealed class MasterDataController : ControllerBase
     [Authorize]
     [RequirePermission("branch.view")]
     [HttpGet("branches")]
-    public async Task<IActionResult> GetBranches([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetBranches([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetBranchesAsync(search, cancellationToken);
+        var response = await _masterDataService.GetBranchesAsync(search, cancellationToken, financialYear);
         return Ok(response);
     }
 
@@ -551,9 +553,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("branch.export")]
     [HttpGet("branch_report/download")]
     [HttpGet("branches/export")]
-    public async Task<IActionResult> ExportBranches(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportBranches([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportBranchesAsync(cancellationToken);
+        var file = await _masterDataService.ExportBranchesAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -617,9 +619,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("zone.view")]
     [HttpGet("division")]
     [HttpGet("divisions")]
-    public async Task<IActionResult> GetDivisions([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDivisions([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetDivisionsAsync(search, cancellationToken);
+        var response = await _masterDataService.GetDivisionsAsync(search, cancellationToken, financialYear);
         return Ok(response);
     }
 
@@ -627,9 +629,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("zone.export")]
     [HttpGet("division_report/download")]
     [HttpGet("divisions/export")]
-    public async Task<IActionResult> ExportDivisions(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportDivisions([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportDivisionsAsync(cancellationToken);
+        var file = await _masterDataService.ExportDivisionsAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -698,9 +700,10 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("designation.view")]
     [HttpGet("designation")]
     [HttpGet("designations")]
-    public async Task<IActionResult> GetDesignations([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDesignations([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var query = _dbContext.Designations.AsNoTracking().Where(x => x.DeletedAt == null && x.Active == "Y");
+        var query = _dbContext.Designations.AsNoTracking().Where(x => x.DeletedAt == null && x.Active == "Y")
+            .WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
         {
             query = query.Where(x => x.DesignationName.Contains(search.Trim()));
@@ -716,9 +719,9 @@ public sealed class MasterDataController : ControllerBase
     [Authorize]
     [RequirePermission("designation.export")]
     [HttpGet("designations/export")]
-    public async Task<IActionResult> ExportDesignations(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportDesignations([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportDesignationsAsync(cancellationToken);
+        var file = await _masterDataService.ExportDesignationsAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 
@@ -786,9 +789,9 @@ public sealed class MasterDataController : ControllerBase
     [Authorize]
     [RequirePermission("department.view")]
     [HttpGet("departments")]
-    public async Task<IActionResult> GetDepartments([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDepartments([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var response = await _masterDataService.GetDepartmentsAsync(search, cancellationToken);
+        var response = await _masterDataService.GetDepartmentsAsync(search, cancellationToken, financialYear);
         return Ok(response);
     }
 
@@ -796,9 +799,9 @@ public sealed class MasterDataController : ControllerBase
     [RequirePermission("department.export")]
     [HttpGet("department_report/download")]
     [HttpGet("departments/export")]
-    public async Task<IActionResult> ExportDepartments(CancellationToken cancellationToken)
+    public async Task<IActionResult> ExportDepartments([FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
-        var file = await _masterDataService.ExportDepartmentsAsync(cancellationToken);
+        var file = await _masterDataService.ExportDepartmentsAsync(cancellationToken, financialYear);
         return File(file.Content, file.ContentType, file.FileName);
     }
 

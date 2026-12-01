@@ -25,6 +25,8 @@ public sealed class CityAssignmentFilterDto
     public ulong? ActorUserId { get; init; }
     public string? Search { get; init; }
     public ulong? UserId { get; init; }
+    /// <summary>Jan-Dec year the assignment was made in. Empty = all years.</summary>
+    public int? FinancialYear { get; init; }
     public int PageNumber { get; init; } = 1;
     public int PageLength { get; init; } = 50000;
 }

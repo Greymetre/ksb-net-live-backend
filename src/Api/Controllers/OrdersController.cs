@@ -37,6 +37,7 @@ public sealed class OrdersController : ControllerBase
         [FromQuery(Name = "enddate")] DateTime? endDate,
         [FromQuery] string? search,
         [FromQuery(Name = "segment_id")] ulong? segmentId,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
         var filter = new OrderFilterDto
@@ -51,6 +52,7 @@ public sealed class OrdersController : ControllerBase
             EndDate = endDate,
             Search = search,
             SegmentId = segmentId,
+            FinancialYear = financialYear,
             ActorUserId = CurrentUserId()
         };
         return Ok(await _service.GetOrdersAsync(filter, cancellationToken));
@@ -133,8 +135,9 @@ public sealed class OrdersController : ControllerBase
     public async Task<IActionResult> GetDispatches(
         [FromQuery] string? mode,
         [FromQuery(Name = "customer_id")] ulong? customerId,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken) =>
-        Ok(await _service.GetDispatchesAsync(mode, CurrentUserId(), cancellationToken, customerId));
+        Ok(await _service.GetDispatchesAsync(mode, CurrentUserId(), cancellationToken, customerId, financialYear));
 
     [Authorize]
     [RequirePermission("order_dispatch.detail")]
@@ -156,6 +159,7 @@ public sealed class OrdersController : ControllerBase
         [FromQuery(Name = "enddate")] DateTime? endDate,
         [FromQuery] string? search,
         [FromQuery(Name = "segment_id")] ulong? segmentId,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
         var file = await _service.ExportOrdersAsync(new OrderFilterDto
@@ -170,6 +174,7 @@ public sealed class OrdersController : ControllerBase
             EndDate = endDate,
             Search = search,
             SegmentId = segmentId,
+            FinancialYear = financialYear,
             ActorUserId = CurrentUserId()
         }, cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);

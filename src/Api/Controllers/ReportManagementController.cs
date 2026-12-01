@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Data;
 using System.Globalization;
 using System.Security.Claims;
@@ -494,7 +495,7 @@ AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id, YEAR(checkin_date
     [RequirePermission("rfm_report.export_retailer")]
     public async Task<IActionResult> ExportRfmRetailerWise([FromQuery] RfmFilter filter, CancellationToken ct)
     {
-        var (rows, _) = await RfmRetailersAsync(filter, ct);
+        var (rows, _) = await RfmRetailersAsync(filter, ct, RfmYearStart(filter), RfmYearEnd(filter));
         var scored = ScoreRfm(rows, x => x.CustomerId, x => x.RecencyDays, x => x.Frequency, x => x.Monetary);
 
         using var workbook = new XLWorkbook();
@@ -538,7 +539,7 @@ AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id, YEAR(checkin_date
     [RequirePermission("rfm_report.export_dealer")]
     public async Task<IActionResult> ExportRfmDealerWise([FromQuery] RfmFilter filter, CancellationToken ct)
     {
-        var (retailers, registered) = await RfmRetailersAsync(filter, ct);
+        var (retailers, registered) = await RfmRetailersAsync(filter, ct, RfmYearStart(filter), RfmYearEnd(filter));
         var scored = ScoreRfm(retailers, x => x.CustomerId, x => x.RecencyDays, x => x.Frequency, x => x.Monetary);
 
         var rows = scored.Where(x => x.Row.DealerId.HasValue)
@@ -1102,6 +1103,12 @@ AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id, YEAR(checkin_date
 
         return retailers;
     }
+
+    private static DateTime? RfmYearStart(RfmFilter filter) =>
+        FinancialYear.IsValid(filter.FinancialYear) ? FinancialYear.Range(filter.FinancialYear!.Value).Start : null;
+
+    private static DateTime? RfmYearEnd(RfmFilter filter) =>
+        FinancialYear.IsValid(filter.FinancialYear) ? FinancialYear.Range(filter.FinancialYear!.Value).End : null;
 
     /// <param name="from">Start of the window to measure, or null for every order ever.</param>
     /// <param name="to">One past the end of that window.</param>
@@ -1667,7 +1674,7 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
 
     [HttpGet("market-intelligence")]
     [RequirePermission("market_intelligence_report.view")]
-    public async Task<IActionResult> MarketIntelligence([FromQuery] string? search, CancellationToken cancellationToken)
+    public async Task<IActionResult> MarketIntelligence([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken cancellationToken)
     {
         var actor = CurrentUserId();
         var visibleIds = (await _hr.GetVisibleUserIdsAsync(actor, cancellationToken)).Distinct().ToArray();
@@ -1679,7 +1686,7 @@ FROM market_intelligence_serveys s
 LEFT JOIN market_intelligence_servey_data sd ON sd.servey_id = s.id
 LEFT JOIN users u ON u.id = s.created_by
 LEFT JOIN divisions d ON d.id = s.division_id
-WHERE s.created_by IN ({string.Join(',', visibleIds)})
+WHERE s.created_by IN ({string.Join(',', visibleIds)}){FinancialYear.SqlClause(financialYear, "s.created_at")}
 ORDER BY s.created_at DESC, s.id DESC, sd.id ASC", cancellationToken);
 
         var data = rows.GroupBy(row => ULong(row, "id")).Select(group =>
@@ -2704,6 +2711,7 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
         // Retailers that raised at least one invoice under the selected scheme.
         var invoicedRetailerIds = (await _db.NewInvoices.AsNoTracking()
             .Where(x => x.LoyaltySchemeId == filter.SchemeId)
+            .WhereFinancialYear(filter.FinancialYear, x => x.InvoiceDate)
             .Select(x => x.SecondaryCustomerId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
 
         // Retailers assigned to a selected-zone/branch employee (junction or executive_id column),
@@ -2756,7 +2764,7 @@ UNION SELECT CAST(id AS bigint) rid FROM customers WHERE customertype = 2 AND de
             dealers.TryGetValue(distributorByRetailer.GetValueOrDefault(r.Id), out var dealer);
             // Whole-wallet points, computed exactly as the customer detail page's cards
             // (redeemed = APPROVED redemptions only).
-            var p = await _customers.GetPointSummaryAsync(r.Id, cancellationToken);
+            var p = await _customers.GetPointSummaryAsync(r.Id, cancellationToken, filter.FinancialYear);
             rows.Add(new WalletReportRow(
                 zoneName,
                 BranchName(emp, branches),
@@ -3706,6 +3714,9 @@ public class RfmFilter
     // With a segment picked, every RFM figure (recency/frequency/monetary and activation)
     // reads only that segment's order lines.
     [FromQuery(Name = "segment_id")] public ulong? SegmentId { get; set; }
+    /// <summary>Jan-Dec year: the Retailer/Dealer-wise RFM is then read from that year's orders
+    /// only (recency counted back from 31 Dec, or today for the running year). Empty = every order.</summary>
+    [FromQuery(Name = "financialYear")] public int? FinancialYear { get; set; }
 }
 
 /// <summary>The movement report needs a month to stand on as well; both are required.</summary>
@@ -3749,6 +3760,8 @@ public sealed class WalletReportFilter
     [FromQuery(Name = "scheme_id")] public ulong? SchemeId { get; set; }
     /// <summary>"Y", "N" or nothing at all - see Domain.Services.EmployeeStatus.</summary>
     [FromQuery(Name = "employee_status")] public string? EmployeeStatus { get; set; }
+    /// <summary>Jan-Dec year: that year's earned and redeemed points only. Empty = whole wallet.</summary>
+    [FromQuery(Name = "financialYear")] public int? FinancialYear { get; set; }
 }
 
 public sealed record WalletReportRow(string Zone, string Branch, string DealerCode, string DealerName,

@@ -4,6 +4,7 @@ using ClosedXML.Excel;
 using System.Security.Claims;
 using System.Text.Json;
 using Api.Filters;
+using Application.Common;
 using Application.Interfaces.Repositories;
 using Infrastructure.Data;
 using Infrastructure.Repositories;
@@ -60,25 +61,26 @@ WHERE"), cancellationToken);
 
     [HttpGet("user-app-details")]
     [RequirePermission("user_app.view")]
-    public async Task<IActionResult> UserAppDetails([FromQuery(Name = "user_id")] ulong? userId, [FromQuery] int page=1, [FromQuery(Name="page_size")] int pageSize=10, CancellationToken cancellationToken=default)
+    public async Task<IActionResult> UserAppDetails([FromQuery(Name = "user_id")] ulong? userId, [FromQuery] int? financialYear, [FromQuery] int page=1, [FromQuery(Name="page_size")] int pageSize=10, CancellationToken cancellationToken=default)
     {
         page=Math.Max(1,page);pageSize=Math.Clamp(pageSize,1,100);
         var ids = await VisibleReportingUserIds(CurrentUserId(), cancellationToken);
         if (userId.HasValue) ids = ids.Where(x => x == userId.Value).ToList();
         if (ids.Count == 0) return Ok(new { data = Array.Empty<object>(), pagination=new { current_page=page, last_page=1, page_size=pageSize, total=0 } });
         var idCsv=string.Join(',',ids);
-        var total=await QueryScalarLong($@"SELECT COUNT(*) FROM (SELECT m.user_id
-FROM mobile_user_login_details m INNER JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL
-WHERE m.app='2' AND m.user_id IN ({idCsv}) GROUP BY m.user_id) q",cancellationToken);
-        var offset=(page-1)*pageSize;
-        var rows = await QueryRows($@"WITH latest AS (SELECT m.id, m.user_id, u.name AS user_name, u.mobile,
+        // The year is read off each user's latest session - the Last Seen the screen shows.
+        var latest=$@"WITH latest AS (SELECT m.id, m.user_id, u.name AS user_name, u.mobile,
 m.app_version, m.device_name, m.device_type, m.unique_id, m.first_login_date,
 m.last_login_date, m.login_status, m.login_at,
 ROW_NUMBER() OVER (PARTITION BY m.user_id ORDER BY COALESCE(m.updated_at,m.last_login_date,m.created_at) DESC,m.id DESC) AS rn
 FROM mobile_user_login_details m
 INNER JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL
-WHERE m.app='2' AND m.user_id IN ({idCsv}))
-SELECT * FROM latest WHERE rn=1 ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC,id DESC
+WHERE m.app='2' AND m.user_id IN ({idCsv}))";
+        var latestWhere="rn=1"+FinancialYear.SqlClause(financialYear,"COALESCE(login_at,last_login_date,first_login_date)");
+        var total=await QueryScalarLong($"{latest} SELECT COUNT(*) FROM latest WHERE {latestWhere}",cancellationToken);
+        var offset=(page-1)*pageSize;
+        var rows = await QueryRows($@"{latest}
+SELECT * FROM latest WHERE {latestWhere} ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC,id DESC
 OFFSET {offset} ROWS FETCH NEXT {pageSize} ROWS ONLY", cancellationToken);
         var data=rows.Select(x => new {
             id=ULong(x,"id"), user_id=ULong(x,"user_id"), user_name=Str(x,"user_name"), mobile=Str(x,"mobile"),
@@ -154,6 +156,7 @@ WHERE deleted_at IS NULL AND id IN ({string.Join(',', typeIds)}) ORDER BY custom
     public async Task<IActionResult> CustomerAppDetails(
         [FromQuery(Name = "customer_id")] ulong? customerId,
         [FromQuery(Name = "customer_type")] ulong? customerType,
+        [FromQuery] int? financialYear,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
         CancellationToken cancellationToken = default)
@@ -169,12 +172,8 @@ WHERE deleted_at IS NULL AND id IN ({string.Join(',', typeIds)}) ORDER BY custom
         var idCsv = string.Join(',', ids);
         var typeClause = customerType.HasValue ? $" AND c.customertype = {customerType.Value}" : string.Empty;
 
-        var total = await QueryScalarLong($@"SELECT COUNT(*) FROM (SELECT m.customer_id
-FROM mobile_user_login_details m INNER JOIN customers c ON c.id=m.customer_id AND c.deleted_at IS NULL AND c.active = 'Y'
-WHERE m.app='{CustomerAppKey}' AND m.customer_id IN ({idCsv}){typeClause} GROUP BY m.customer_id) q", cancellationToken);
-
-        var offset = (page - 1) * pageSize;
-        var rows = await QueryRows($@"WITH latest AS (SELECT m.id, m.customer_id, c.name AS customer_name, c.mobile,
+        // The year is read off each customer's latest session - the Last Seen the screen shows.
+        var latest = $@"WITH latest AS (SELECT m.id, m.customer_id, c.name AS customer_name, c.mobile,
 c.customertype AS customer_type_id, ct.customertype_name AS customer_type_name,
 m.app_version, m.device_name, m.device_type, m.unique_id, m.first_login_date,
 m.last_login_date, m.login_status, m.login_at,
@@ -182,8 +181,14 @@ ROW_NUMBER() OVER (PARTITION BY m.customer_id ORDER BY COALESCE(m.updated_at,m.l
 FROM mobile_user_login_details m
 INNER JOIN customers c ON c.id=m.customer_id AND c.deleted_at IS NULL AND c.active = 'Y'
 LEFT JOIN customer_types ct ON ct.id=c.customertype AND ct.deleted_at IS NULL
-WHERE m.app='{CustomerAppKey}' AND m.customer_id IN ({idCsv}){typeClause})
-SELECT * FROM latest WHERE rn=1 ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC,id DESC
+WHERE m.app='{CustomerAppKey}' AND m.customer_id IN ({idCsv}){typeClause})";
+        var latestWhere = "rn=1" + FinancialYear.SqlClause(financialYear, "COALESCE(login_at,last_login_date,first_login_date)");
+
+        var total = await QueryScalarLong($"{latest} SELECT COUNT(*) FROM latest WHERE {latestWhere}", cancellationToken);
+
+        var offset = (page - 1) * pageSize;
+        var rows = await QueryRows($@"{latest}
+SELECT * FROM latest WHERE {latestWhere} ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC,id DESC
 OFFSET {offset} ROWS FETCH NEXT {pageSize} ROWS ONLY", cancellationToken);
 
         var data = rows.Select(x => new
@@ -215,6 +220,7 @@ OFFSET {offset} ROWS FETCH NEXT {pageSize} ROWS ONLY", cancellationToken);
     [RequirePermission("customer_app.export")]
     public async Task<IActionResult> ExportCustomerAppDetails(
         [FromQuery(Name = "customer_type")] ulong? customerType,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken = default)
     {
         var headers = new[] { "Zone", "Customer Name", "Shop Name", "Owner Name", "Customer Type",
@@ -235,7 +241,7 @@ OFFSET {offset} ROWS FETCH NEXT {pageSize} ROWS ONLY", cancellationToken);
     INNER JOIN customers c ON c.id=m.customer_id AND c.deleted_at IS NULL AND c.active='Y'
     LEFT JOIN customer_types ct ON ct.id=c.customertype AND ct.deleted_at IS NULL
     WHERE m.app='{CustomerAppKey}' AND m.customer_id IN ({string.Join(',', ids)}){typeClause})
-SELECT * FROM latest WHERE rn=1 ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC, id DESC", cancellationToken);
+SELECT * FROM latest WHERE rn=1{FinancialYear.SqlClause(financialYear, "COALESCE(login_at,last_login_date,first_login_date)")} ORDER BY COALESCE(login_at,last_login_date,first_login_date) DESC, id DESC", cancellationToken);
 
         // Parse custom_fields for owner/shop and the assigned employee; collect employee ids for zone.
         var parsed = new List<(Dictionary<string, object?> Row, string Owner, string Shop, ulong? EmpId)>();

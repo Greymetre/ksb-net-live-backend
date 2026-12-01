@@ -69,11 +69,12 @@ public sealed class DealerFeedbackController : ControllerBase
         [FromQuery] string? search,
         [FromQuery(Name = "from_date")] string? fromDate,
         [FromQuery(Name = "to_date")] string? toDate,
+        [FromQuery] int? financialYear,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        var filter = BuildFilter(category, search, fromDate, toDate, page, pageSize, all: false);
+        var filter = BuildFilter(category, search, fromDate, toDate, financialYear, page, pageSize, all: false);
         var (rows, total) = await _feedback.ListAsync(filter, cancellationToken);
         var lastPage = Math.Max(1, (long)Math.Ceiling(total / (double)filter.PageSize));
         return Ok(new
@@ -90,9 +91,10 @@ public sealed class DealerFeedbackController : ControllerBase
         [FromQuery] string? search,
         [FromQuery(Name = "from_date")] string? fromDate,
         [FromQuery(Name = "to_date")] string? toDate,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken = default)
     {
-        var filter = BuildFilter(category, search, fromDate, toDate, 1, 10, all: true);
+        var filter = BuildFilter(category, search, fromDate, toDate, financialYear, 1, 10, all: true);
         var (rows, _) = await _feedback.ListAsync(filter, cancellationToken);
 
         using var workbook = new XLWorkbook();
@@ -118,7 +120,7 @@ public sealed class DealerFeedbackController : ControllerBase
 
     // ---- helpers ----
 
-    private DealerFeedbackListFilter BuildFilter(string? category, string? search, string? fromDate, string? toDate, int page, int pageSize, bool all)
+    private DealerFeedbackListFilter BuildFilter(string? category, string? search, string? fromDate, string? toDate, int? financialYear, int page, int pageSize, bool all)
     {
         return new DealerFeedbackListFilter
         {
@@ -127,6 +129,7 @@ public sealed class DealerFeedbackController : ControllerBase
             Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
             FromDate = ParseDate(fromDate),
             ToDate = ParseEndOfDay(toDate),
+            FinancialYear = financialYear,
             Page = page,
             PageSize = pageSize,
             All = all

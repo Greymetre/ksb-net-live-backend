@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.CityAssignments;
 using Application.Interfaces.Repositories;
 using Domain.Entities;
@@ -41,6 +42,7 @@ public sealed class CityAssignmentRepository : ICityAssignmentRepository
 
         if (filter.ActorUserId.HasValue) query = query.Where(x => visibleUserIds.Contains(x.assignment.UserId));
         if (filter.UserId.HasValue) query = query.Where(x => x.assignment.UserId == filter.UserId.Value);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.assignment.CreatedAt);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();
@@ -105,6 +107,7 @@ public sealed class CityAssignmentRepository : ICityAssignmentRepository
 
         if (filter.ActorUserId.HasValue) query = query.Where(x => visibleUserIds.Contains(x.assignment.UserId));
         if (filter.UserId.HasValue) query = query.Where(x => x.assignment.UserId == filter.UserId.Value);
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.assignment.CreatedAt);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var search = filter.Search.Trim();

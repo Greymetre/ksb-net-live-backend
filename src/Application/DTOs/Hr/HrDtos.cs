@@ -19,6 +19,8 @@ public sealed class HolidayListFilterDto
     public string? HolidayFor { get; init; }
     public ulong? BranchId { get; init; }
     public ulong[] DivisionIds { get; init; } = [];
+    /// <summary>Jan-Dec financial year. Empty = all years.</summary>
+    public int? FinancialYear { get; init; }
 }
 
 public sealed class HolidayDto
@@ -60,6 +62,8 @@ public sealed class LeaveListFilterDto
     public DateTime? EndDate { get; init; }
     public string? Status { get; init; }
     public string? Search { get; init; }
+    /// <summary>Jan-Dec financial year. Empty = all years.</summary>
+    public int? FinancialYear { get; init; }
 }
 
 public sealed class LeaveDto
@@ -123,6 +127,8 @@ public sealed class TourListFilterDto
     public DateTime? StartDate { get; init; }
     public DateTime? EndDate { get; init; }
     public string? Search { get; init; }
+    /// <summary>Jan-Dec financial year. Empty = all years.</summary>
+    public int? FinancialYear { get; init; }
 }
 
 public sealed class TourDto
@@ -180,6 +186,8 @@ public sealed class AttendanceListFilterDto
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 10;
     public bool Unpaged { get; init; }
+    /// <summary>Jan-Dec financial year. Empty = all years.</summary>
+    public int? FinancialYear { get; init; }
 }
 
 public sealed class AttendanceDto

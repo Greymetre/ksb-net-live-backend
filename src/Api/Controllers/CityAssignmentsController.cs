@@ -29,6 +29,7 @@ public sealed class CityAssignmentsController : ControllerBase
         [FromQuery(Name = "page_length")] int pageLength,
         [FromQuery(Name = "page")] int page,
         [FromQuery(Name = "page_size")] int pageSize,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
         var response = await _service.GetAssignmentsAsync(new CityAssignmentFilterDto
@@ -36,6 +37,7 @@ public sealed class CityAssignmentsController : ControllerBase
             ActorUserId = CurrentUserId(),
             Search = search,
             UserId = userId,
+            FinancialYear = financialYear,
             PageNumber = pageNumber > 0 ? pageNumber : page > 0 ? page : 1,
             PageLength = pageLength > 0 ? Math.Min(pageLength, 500) : pageSize > 0 ? Math.Min(pageSize, 500) : 10
         }, cancellationToken);
@@ -68,6 +70,7 @@ public sealed class CityAssignmentsController : ControllerBase
         [FromQuery(Name = "user_id")] ulong? userId,
         [FromQuery(Name = "page_number")] int pageNumber,
         [FromQuery(Name = "page_length")] int pageLength,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
         var file = await _service.ExportAssignmentsAsync(new CityAssignmentFilterDto
@@ -75,6 +78,7 @@ public sealed class CityAssignmentsController : ControllerBase
             ActorUserId = CurrentUserId(),
             Search = search,
             UserId = userId,
+            FinancialYear = financialYear,
             PageNumber = pageNumber <= 0 ? 1 : pageNumber,
             PageLength = pageLength <= 0 ? 50000 : pageLength
         }, cancellationToken);

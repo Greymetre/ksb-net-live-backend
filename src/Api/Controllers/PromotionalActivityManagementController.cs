@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Api.Filters;
+using Application.Common;
 using ClosedXML.Excel;
 using Application.Interfaces.Repositories;
 using Domain.Entities;
@@ -317,6 +318,7 @@ public sealed class PromotionalActivityManagementController : ControllerBase
         if (filter.ZoneId is { } zoneId) query = query.Where(x => x.ZoneId == zoneId);
         if (filter.StartDate is { } start) query = query.Where(x => x.ActivityDate >= start.Date);
         if (filter.EndDate is { } end) query = query.Where(x => x.ActivityDate < end.Date.AddDays(1));
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.ActivityDate);
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var term = filter.Search.Trim();
@@ -404,6 +406,8 @@ public sealed class ActivityListFilter
     [FromQuery(Name = "zone_id")] public ulong? ZoneId { get; set; }
     [FromQuery(Name = "start_date")] public DateTime? StartDate { get; set; }
     [FromQuery(Name = "end_date")] public DateTime? EndDate { get; set; }
+    /// <summary>Jan-Dec year of the activity date. Empty = all years.</summary>
+    [FromQuery(Name = "financialYear")] public int? FinancialYear { get; set; }
     [FromQuery(Name = "page")] public int Page { get; set; } = 1;
     [FromQuery(Name = "page_size")] public int PageSize { get; set; } = 10;
 }

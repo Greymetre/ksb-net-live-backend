@@ -71,7 +71,7 @@ public sealed class CustomerKycIndex
         var rows = db.Customers.AsNoTracking()
             .Where(x => x.DeletedAt == null)
             .OrderByDescending(x => x.Id)
-            .Select(x => new { x.Id, x.Name, x.FirstName, x.LastName, x.Mobile, x.CustomerCode, x.CustomerType, x.CreatedBy, x.Active, x.CustomFields })
+            .Select(x => new { x.Id, x.Name, x.FirstName, x.LastName, x.Mobile, x.CustomerCode, x.CustomerType, x.CreatedBy, x.CreatedAt, x.Active, x.CustomFields })
             .AsAsyncEnumerable();
 
         await foreach (var row in rows.WithCancellation(cancellationToken))
@@ -79,7 +79,7 @@ public sealed class CustomerKycIndex
             var fields = ReadFields(row.CustomFields);
             entries.Add(CustomerKycEntry.From(
                 row.Id, row.Name, row.FirstName, row.LastName, row.Mobile, row.CustomerCode,
-                row.CustomerType, row.CreatedBy, row.Active, fields));
+                row.CustomerType, row.CreatedBy, row.Active, fields, row.CreatedAt));
         }
 
         return entries;

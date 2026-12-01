@@ -44,6 +44,8 @@ public sealed class CustomerKycEntry
     public string? CustomerCode { get; init; }
     public ulong? CustomerType { get; init; }
     public ulong? CreatedBy { get; init; }
+    /// <summary>When the customer was created, for the Financial Year filter.</summary>
+    public DateTime? CreatedAt { get; init; }
     public string Active { get; init; } = "Y";
     /// <summary>Everything the search box looks through, lower-cased once at build time.</summary>
     public string SearchText { get; init; } = string.Empty;
@@ -68,7 +70,8 @@ public sealed class CustomerKycEntry
         ulong? customerType,
         ulong? createdBy,
         string? active,
-        IReadOnlyDictionary<string, string?> fields)
+        IReadOnlyDictionary<string, string?> fields,
+        DateTime? createdAt = null)
     {
         var documents = Definitions.Select(definition =>
         {
@@ -147,6 +150,7 @@ public sealed class CustomerKycEntry
             CustomerCode = Trim(customerCode),
             CustomerType = customerType,
             CreatedBy = createdBy,
+            CreatedAt = createdAt,
             Active = string.IsNullOrWhiteSpace(active) ? "Y" : active,
             SearchText = string.Join(' ', new[] { ownerName, firmName, name, resolvedMobile, Trim(customerCode) }
                 .Where(value => !string.IsNullOrWhiteSpace(value))).ToLowerInvariant(),

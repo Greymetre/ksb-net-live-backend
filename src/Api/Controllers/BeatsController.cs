@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Api.Filters;
+using Application.Common;
 using Application.Interfaces.Repositories;
 using Domain.Entities;
 using Infrastructure.Data;
@@ -25,9 +26,9 @@ public sealed class BeatsController : ControllerBase
 
     [HttpGet]
     [RequirePermission("beat.view")]
-    public async Task<IActionResult> List([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 10, CancellationToken ct = default)
+    public async Task<IActionResult> List([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 10, [FromQuery] int? financialYear = null, CancellationToken ct = default)
     {
-        var query = _db.Beats.AsNoTracking();
+        var query = _db.Beats.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt);
         List<BeatUserRow>? visibleBeatUsers = null;
         if (await IsDistributorUserAsync(ct))
         {
@@ -220,9 +221,9 @@ public sealed class BeatsController : ControllerBase
     /// </summary>
     [HttpGet("export")]
     [RequirePermission("beat.export")]
-    public async Task<IActionResult> Export([FromQuery] string? search, CancellationToken ct)
+    public async Task<IActionResult> Export([FromQuery] string? search, [FromQuery] int? financialYear, CancellationToken ct)
     {
-        var query = _db.Beats.AsNoTracking();
+        var query = _db.Beats.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(x => x.BeatName.Contains(search) || x.Description.Contains(search));
         if (await IsDistributorUserAsync(ct))
@@ -422,11 +423,12 @@ public sealed class BeatsController : ControllerBase
         [FromQuery] string? search,
         [FromQuery(Name = "from_date")] DateTime? fromDate,
         [FromQuery(Name = "to_date")] DateTime? toDate,
+        [FromQuery] int? financialYear,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
         CancellationToken ct = default)
     {
-        var (rows, total) = await ScheduleRowsAsync(search, fromDate, toDate, page, pageSize, ct);
+        var (rows, total) = await ScheduleRowsAsync(search, fromDate, toDate, financialYear, page, pageSize, ct);
         return Ok(new { schedules = rows, total, page, page_size = pageSize });
     }
 
@@ -436,9 +438,10 @@ public sealed class BeatsController : ControllerBase
         [FromQuery] string? search,
         [FromQuery(Name = "from_date")] DateTime? fromDate,
         [FromQuery(Name = "to_date")] DateTime? toDate,
+        [FromQuery] int? financialYear,
         CancellationToken ct = default)
     {
-        var (rows, _) = await ScheduleRowsAsync(search, fromDate, toDate, 1, int.MaxValue, ct);
+        var (rows, _) = await ScheduleRowsAsync(search, fromDate, toDate, financialYear, 1, int.MaxValue, ct);
 
         using var workbook = new ClosedXML.Excel.XLWorkbook();
         var sheet = workbook.Worksheets.Add("Beat Detail");
@@ -470,7 +473,7 @@ public sealed class BeatsController : ControllerBase
     }
 
     private async Task<(List<ScheduleRow> Rows, long Total)> ScheduleRowsAsync(
-        string? search, DateTime? fromDate, DateTime? toDate, int page, int pageSize, CancellationToken ct)
+        string? search, DateTime? fromDate, DateTime? toDate, int? financialYear, int page, int pageSize, CancellationToken ct)
     {
         var query = _db.BeatSchedules.AsNoTracking().Where(x => x.BeatId != null);
         if (await IsDistributorUserAsync(ct))
@@ -480,6 +483,7 @@ public sealed class BeatsController : ControllerBase
         }
         if (fromDate.HasValue) query = query.Where(x => x.BeatDate >= fromDate.Value.Date);
         if (toDate.HasValue) query = query.Where(x => x.BeatDate <= toDate.Value.Date);
+        query = query.WhereFinancialYear(financialYear, x => x.BeatDate);
 
         var beatNames = await _db.Beats.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.BeatName, ct);
         var users = await _db.Users.AsNoTracking().Select(x => new { x.Id, x.Name, x.Mobile }).ToListAsync(ct);

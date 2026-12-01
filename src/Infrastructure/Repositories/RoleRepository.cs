@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.Roles;
 using Application.Interfaces.Repositories;
 using Domain.Constants;
@@ -17,9 +18,9 @@ public sealed class RoleRepository : IRoleRepository
         _dbContext = dbContext;
     }
 
-    public async Task<(IReadOnlyCollection<RoleDto> Rows, int Total)> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<(IReadOnlyCollection<RoleDto> Rows, int Total)> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = _dbContext.Roles.AsNoTracking();
+        var query = _dbContext.Roles.AsNoTracking().WhereFinancialYear(financialYear, x => x.CreatedAt);
         if (!await IsSuperAdminAsync(actorUserId, cancellationToken))
         {
             query = query.Where(x => x.Id > 1);

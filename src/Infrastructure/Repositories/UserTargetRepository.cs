@@ -187,7 +187,13 @@ public sealed class UserTargetRepository : IUserTargetRepository
         if (!string.IsNullOrWhiteSpace(filter.FinancialYear))
         {
             var parts = filter.FinancialYear.Split('-', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length == 2 && int.TryParse(parts[0], out var startYear) && int.TryParse(parts[1], out var endYear))
+            // KSB's financial year is January-December: a single year means that year's targets.
+            // The older "2025-2026" (April-March) value is still understood for existing callers.
+            if (parts.Length == 1 && int.TryParse(parts[0], out var calendarYear))
+            {
+                query = query.Where(x => x.Year == calendarYear);
+            }
+            else if (parts.Length == 2 && int.TryParse(parts[0], out var startYear) && int.TryParse(parts[1], out var endYear))
             {
                 query = query.Where(x =>
                     (x.Year == startYear && new[] { "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }.Contains(x.Month))

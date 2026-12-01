@@ -16,9 +16,9 @@ public sealed class RoleService : IRoleService
         _repository = repository;
     }
 
-    public async Task<LaravelApiResponse> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetRolesAsync(string? search, bool includePermissions, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var (rows, total) = await _repository.GetRolesAsync(search, includePermissions, actorUserId, page, pageSize, cancellationToken);
+        var (rows, total) = await _repository.GetRolesAsync(search, includePermissions, actorUserId, page, pageSize, cancellationToken, financialYear);
         var response = LaravelApiResponse.Success("roles", rows);
         response.Extra["total"] = total;
         response.Extra["page"] = page;

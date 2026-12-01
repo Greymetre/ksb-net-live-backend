@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs.Expenses;
 using Application.DTOs.Users;
 using Application.Interfaces.Repositories;
@@ -280,6 +281,14 @@ public sealed class ExpenseRepository : IExpenseRepository
         if (!string.IsNullOrWhiteSpace(filter.StartDate) && !string.IsNullOrWhiteSpace(filter.EndDate))
         {
             query = query.Where(x => string.Compare(x.Date, filter.StartDate) >= 0 && string.Compare(x.Date, filter.EndDate) <= 0);
+        }
+
+        if (FinancialYear.IsValid(filter.FinancialYear))
+        {
+            // The expense date is stored as yyyy-MM-dd text, so the year is a text range like the date filter above.
+            var yearStart = $"{filter.FinancialYear}-01-01";
+            var nextYearStart = $"{filter.FinancialYear + 1}-01-01";
+            query = query.Where(x => string.Compare(x.Date, yearStart) >= 0 && string.Compare(x.Date, nextYearStart) < 0);
         }
 
         if (filter.BranchId.HasValue || filter.DivisionIds is { Length: > 0 } || !string.IsNullOrWhiteSpace(filter.Payroll))

@@ -26,6 +26,7 @@ public sealed class RolesController : ControllerBase
         [FromQuery(Name = "include_permissions")] bool includePermissions = true,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
+        [FromQuery] int? financialYear = null,
         CancellationToken cancellationToken = default)
     {
         var response = await _roleService.GetRolesAsync(
@@ -34,7 +35,8 @@ public sealed class RolesController : ControllerBase
             CurrentUserId(),
             page < 1 ? 1 : page,
             pageSize is < 1 or > 200 ? 10 : pageSize,
-            cancellationToken);
+            cancellationToken,
+            financialYear);
         return Ok(response);
     }
 

@@ -109,6 +109,7 @@ public sealed class CustomerRepository : ICustomerRepository
         }
         if (filter.StartDate.HasValue) query = query.Where(x => x.CreatedAt >= filter.StartDate.Value.Date);
         if (filter.EndDate.HasValue) query = query.Where(x => x.CreatedAt < filter.EndDate.Value.Date.AddDays(1));
+        query = query.WhereFinancialYear(filter.FinancialYear, x => x.CreatedAt);
 
         if (filter.DealerId.HasValue)
         {
@@ -326,6 +327,7 @@ WHERE c.deleted_at IS NULL AND u.designation_id IN ({placeholders})", designatio
         }
 
         if (filter.CustomerType.HasValue) entries = entries.Where(entry => entry.CustomerType == filter.CustomerType);
+        entries = entries.WhereFinancialYear(filter.FinancialYear, entry => entry.CreatedAt);
         // A customer switched off in the master is out of the KYC screen - both the tiles and
         // the list - the same as everywhere else outside Customers Management itself. Asking
         // for a particular Active value still answers exactly that.
@@ -1458,16 +1460,21 @@ WHERE customer_id IN ({customerIdCsv})
 
     private sealed record CustomerExportLookup(string Name, string? Code);
 
-    public async Task<CustomerDto> GetPointSummaryAsync(ulong customerId, CancellationToken cancellationToken)
+    public async Task<CustomerDto> GetPointSummaryAsync(ulong customerId, CancellationToken cancellationToken, int? financialYear = null)
     {
         var dto = new CustomerDto { Id = customerId };
         var customer = await _dbContext.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == customerId, cancellationToken);
-        if (customer is not null) await AttachPointSummaryAsync(dto, customer, cancellationToken);
+        if (customer is not null) await AttachPointSummaryAsync(dto, customer, cancellationToken, financialYear);
         return dto;
     }
 
-    private async Task AttachPointSummaryAsync(CustomerDto customerDto, Customer customer, CancellationToken cancellationToken)
+    /// <param name="financialYear">Jan-Dec year for the Wallet Report: only points from that year's
+    /// invoices and that year's redemptions are counted. Slabs are still measured on every invoice,
+    /// exactly as without a year, so an invoice earns the same points either way. Null = whole wallet.</param>
+    private async Task AttachPointSummaryAsync(CustomerDto customerDto, Customer customer, CancellationToken cancellationToken, int? financialYear = null)
     {
+        DateTime? yearStart = null, yearEnd = null;
+        if (FinancialYear.IsValid(financialYear)) (yearStart, yearEnd) = FinancialYear.Range(financialYear!.Value);
         // Approved invoices earn points; the ones still moving through approval are what the
         // customer can expect. Rejected ones earn nothing and are left out of both.
         var rows = await (from invoice in _dbContext.NewInvoices.AsNoTracking()
@@ -1522,6 +1529,7 @@ WHERE customer_id IN ({customerIdCsv})
 
             foreach (var row in rows)
             {
+                if (yearStart.HasValue && (row.Invoice.InvoiceDate < yearStart.Value || row.Invoice.InvoiceDate >= yearEnd!.Value)) continue;
                 var invoiceDate = DateOnly.FromDateTime(row.Invoice.InvoiceDate.Date);
                 var matchingSchemes = schemes.Where(scheme =>
                     row.Invoice.LoyaltySchemeId == scheme.Id
@@ -1571,6 +1579,7 @@ WHERE customer_id IN ({customerIdCsv})
 
         var redemptionRows = await _dbContext.LoyaltyRedemptions.AsNoTracking()
             .Where(x => x.DeletedAt == null && x.CustomerId == customer.Id)
+            .Where(x => yearStart == null || (x.CreatedAt >= yearStart && x.CreatedAt < yearEnd))
             .GroupBy(x => x.Status)
             .Select(x => new { Status = x.Key, Points = x.Sum(row => row.Points) })
             .ToListAsync(cancellationToken);

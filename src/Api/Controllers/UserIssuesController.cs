@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Data;
 using System.Globalization;
 using System.Security.Claims;
@@ -44,12 +45,13 @@ public sealed class UserIssuesController : ControllerBase
         [FromQuery] string? status,
         [FromQuery(Name = "start_date")] DateTime? startDate,
         [FromQuery(Name = "end_date")] DateTime? endDate,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
         if (page <= 0) page = 1;
         if (pageSize <= 0) pageSize = 25;
 
-        var all = await LoadIssuesAsync(search, status, startDate, endDate, cancellationToken);
+        var all = await LoadIssuesAsync(search, status, startDate, endDate, financialYear, cancellationToken);
         var total = all.Count;
         var rows = all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
@@ -64,9 +66,10 @@ public sealed class UserIssuesController : ControllerBase
         [FromQuery] string? status,
         [FromQuery(Name = "start_date")] DateTime? startDate,
         [FromQuery(Name = "end_date")] DateTime? endDate,
+        [FromQuery] int? financialYear,
         CancellationToken cancellationToken)
     {
-        var rows = await LoadIssuesAsync(search, status, startDate, endDate, cancellationToken);
+        var rows = await LoadIssuesAsync(search, status, startDate, endDate, financialYear, cancellationToken);
 
         var headers = new[] { "Zone", "Branch", "E Code", "Name", "Designation", "Issue Date", "Issue Description",
             "Status", "Issue Create By", "Solve By", "Solve Remark" };
@@ -216,9 +219,9 @@ WHERE id = @id;",
 
     // ---- Shared load ----------------------------------------------------------
     private async Task<List<Dictionary<string, object?>>> LoadIssuesAsync(
-        string? search, string? status, DateTime? startDate, DateTime? endDate, CancellationToken cancellationToken)
+        string? search, string? status, DateTime? startDate, DateTime? endDate, int? financialYear, CancellationToken cancellationToken)
     {
-        var (start, end) = ResolveRange(startDate, endDate);
+        var (start, end) = ResolveRange(startDate, endDate, financialYear);
         var parameters = new List<(string, object?)> { ("@start", start), ("@end", end) };
 
         var where = @"WHERE r.issue IS NOT NULL AND LTRIM(RTRIM(r.issue)) <> ''
@@ -272,11 +275,20 @@ ORDER BY r.created_at DESC, r.id DESC;",
     }
 
     // ---- Helpers --------------------------------------------------------------
-    private static (string Start, string End) ResolveRange(DateTime? startDate, DateTime? endDate)
+    /// <summary>The chosen dates, else the last month. A financial year widens the default to
+    /// the whole year and keeps chosen dates inside it.</summary>
+    private static (string Start, string End) ResolveRange(DateTime? startDate, DateTime? endDate, int? financialYear = null)
     {
         var istToday = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5)).Date;
         var end = endDate?.Date ?? istToday;
         var start = startDate?.Date ?? end.AddMonths(-1);
+        if (FinancialYear.IsValid(financialYear))
+        {
+            var (yearStart, nextYear) = FinancialYear.Range(financialYear!.Value);
+            var yearEnd = nextYear.AddDays(-1);
+            start = startDate?.Date is DateTime s && s > yearStart ? s : yearStart;
+            end = endDate?.Date is DateTime e && e < yearEnd ? e : yearEnd;
+        }
         return (start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 

@@ -19,13 +19,13 @@ public sealed class ProductService : IProductService
         _repository = repository;
     }
 
-    public async Task<LaravelApiResponse> GetSegmentsAsync(string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetSegmentsAsync(string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
         // Without page params the caller wants everything (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("segments", await _repository.GetSegmentsAsync(search, includeInactive, cancellationToken));
+            return LaravelApiResponse.Success("segments", await _repository.GetSegmentsAsync(search, includeInactive, cancellationToken, financialYear));
 
-        var result = await _repository.GetSegmentsPagedAsync(search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken);
+        var result = await _repository.GetSegmentsPagedAsync(search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken, financialYear);
         var response = LaravelApiResponse.Success("segments", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -33,9 +33,9 @@ public sealed class ProductService : IProductService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportSegmentsAsync(string? search, CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportSegmentsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.GetSegmentsAsync(search, true, cancellationToken);
+        var rows = await _repository.GetSegmentsAsync(search, true, cancellationToken, financialYear);
         return Workbook("segments.xlsx", ["id", "name", "active", "created_by", "created_at"],
             rows.Select(x => new object?[] { x.Id, x.Name, x.Active, x.CreatedBy, x.CreatedAt }));
     }
@@ -83,13 +83,13 @@ public sealed class ProductService : IProductService
         return LaravelApiResponse.MessageOnly("success", "Segment deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetFamiliesAsync(ulong? segmentId, string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetFamiliesAsync(ulong? segmentId, string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
         // Without page params the caller wants everything (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("families", await _repository.GetFamiliesAsync(segmentId, search, includeInactive, cancellationToken));
+            return LaravelApiResponse.Success("families", await _repository.GetFamiliesAsync(segmentId, search, includeInactive, cancellationToken, financialYear));
 
-        var result = await _repository.GetFamiliesPagedAsync(segmentId, search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken);
+        var result = await _repository.GetFamiliesPagedAsync(segmentId, search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken, financialYear);
         var response = LaravelApiResponse.Success("families", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -97,9 +97,9 @@ public sealed class ProductService : IProductService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportFamiliesAsync(ulong? segmentId, string? search, CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportFamiliesAsync(ulong? segmentId, string? search, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.GetFamiliesAsync(segmentId, search, true, cancellationToken);
+        var rows = await _repository.GetFamiliesAsync(segmentId, search, true, cancellationToken, financialYear);
         return Workbook("families.xlsx", ["id", "segment_id", "segment_name", "name", "active", "created_by", "created_at"],
             rows.Select(x => new object?[] { x.Id, x.SegmentId, x.SegmentName, x.Name, x.Active, x.CreatedBy, x.CreatedAt }));
     }
@@ -150,13 +150,13 @@ public sealed class ProductService : IProductService
         return LaravelApiResponse.MessageOnly("success", "Family deleted successfully!");
     }
 
-    public async Task<LaravelApiResponse> GetProductsAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetProductsAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, int? page, int? pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
         // Without page params the caller wants everything (exports, dropdowns).
         if (!page.HasValue || !pageSize.HasValue)
-            return LaravelApiResponse.Success("products", await _repository.GetProductsAsync(segmentId, familyId, search, includeInactive, cancellationToken));
+            return LaravelApiResponse.Success("products", await _repository.GetProductsAsync(segmentId, familyId, search, includeInactive, cancellationToken, financialYear));
 
-        var result = await _repository.GetProductsPagedAsync(segmentId, familyId, search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken);
+        var result = await _repository.GetProductsPagedAsync(segmentId, familyId, search, includeInactive, Pagination.Page(page.Value), Pagination.PageSize(pageSize.Value), cancellationToken, financialYear);
         var response = LaravelApiResponse.Success("products", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -164,9 +164,9 @@ public sealed class ProductService : IProductService
         return response;
     }
 
-    public async Task<MasterDataFileDto> ExportProductsAsync(ulong? segmentId, ulong? familyId, string? search, string baseUrl, CancellationToken cancellationToken)
+    public async Task<MasterDataFileDto> ExportProductsAsync(ulong? segmentId, ulong? familyId, string? search, string baseUrl, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var rows = await _repository.GetProductsAsync(segmentId, familyId, search, true, cancellationToken);
+        var rows = await _repository.GetProductsAsync(segmentId, familyId, search, true, cancellationToken, financialYear);
         return Workbook("products.xlsx",
             ["product_id", "product_name", "part_number", "description", "family_id", "family", "segment_id", "segment", "mrp", "status"],
             rows.Select(x => new object?[]

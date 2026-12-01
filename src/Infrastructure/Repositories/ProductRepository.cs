@@ -17,12 +17,12 @@ public sealed class ProductRepository : IProductRepository
         _dbContext = dbContext;
     }
 
-    public async Task<IReadOnlyCollection<ProductSegmentDto>> GetSegmentsAsync(string? search, bool includeInactive, CancellationToken cancellationToken) =>
-        await ProjectSegments(FilteredSegments(search, includeInactive).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyCollection<ProductSegmentDto>> GetSegmentsAsync(string? search, bool includeInactive, CancellationToken cancellationToken, int? financialYear = null) =>
+        await ProjectSegments(FilteredSegments(search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
 
-    public async Task<PagedResult<ProductSegmentDto>> GetSegmentsPagedAsync(string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<ProductSegmentDto>> GetSegmentsPagedAsync(string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = FilteredSegments(search, includeInactive).OrderByDescending(x => x.Id);
+        var query = FilteredSegments(search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id);
         var total = await query.LongCountAsync(cancellationToken);
         var items = await ProjectSegments(query.Skip((page - 1) * pageSize).Take(pageSize)).ToListAsync(cancellationToken);
         return new PagedResult<ProductSegmentDto>(items, total, page, pageSize);
@@ -92,12 +92,12 @@ public sealed class ProductRepository : IProductRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<ProductFamilyDto>> GetFamiliesAsync(ulong? segmentId, string? search, bool includeInactive, CancellationToken cancellationToken) =>
-        await ProjectFamilies(FilteredFamilies(segmentId, search, includeInactive).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyCollection<ProductFamilyDto>> GetFamiliesAsync(ulong? segmentId, string? search, bool includeInactive, CancellationToken cancellationToken, int? financialYear = null) =>
+        await ProjectFamilies(FilteredFamilies(segmentId, search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
 
-    public async Task<PagedResult<ProductFamilyDto>> GetFamiliesPagedAsync(ulong? segmentId, string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<ProductFamilyDto>> GetFamiliesPagedAsync(ulong? segmentId, string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = FilteredFamilies(segmentId, search, includeInactive).OrderByDescending(x => x.Id);
+        var query = FilteredFamilies(segmentId, search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id);
         var total = await query.LongCountAsync(cancellationToken);
         var items = await ProjectFamilies(query.Skip((page - 1) * pageSize).Take(pageSize)).ToListAsync(cancellationToken);
         return new PagedResult<ProductFamilyDto>(items, total, page, pageSize);
@@ -170,14 +170,14 @@ public sealed class ProductRepository : IProductRepository
         return true;
     }
 
-    public async Task<IReadOnlyCollection<ProductDto>> GetProductsAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, CancellationToken cancellationToken) =>
-        await ProjectProducts(FilteredProducts(segmentId, familyId, search, includeInactive).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyCollection<ProductDto>> GetProductsAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, CancellationToken cancellationToken, int? financialYear = null) =>
+        await ProjectProducts(FilteredProducts(segmentId, familyId, search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id).Take(MaxRows)).ToListAsync(cancellationToken);
 
     // Real database paging: only one page is projected and materialized, so the
     // listing cost no longer grows with the size of the catalogue.
-    public async Task<PagedResult<ProductDto>> GetProductsPagedAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<PagedResult<ProductDto>> GetProductsPagedAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
     {
-        var query = FilteredProducts(segmentId, familyId, search, includeInactive).OrderByDescending(x => x.Id);
+        var query = FilteredProducts(segmentId, familyId, search, includeInactive).WhereFinancialYear(financialYear, x => x.CreatedAt).OrderByDescending(x => x.Id);
         var total = await query.LongCountAsync(cancellationToken);
         var items = await ProjectProducts(query.Skip((page - 1) * pageSize).Take(pageSize)).ToListAsync(cancellationToken);
         return new PagedResult<ProductDto>(items, total, page, pageSize);
