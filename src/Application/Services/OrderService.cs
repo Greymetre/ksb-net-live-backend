@@ -273,6 +273,16 @@ public sealed class OrderService : IOrderService
     public async Task<LaravelApiResponse> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null) =>
         LaravelApiResponse.Success("dispatches", await _repository.GetDispatchesAsync(mode, actorUserId, cancellationToken, customerId, financialYear));
 
+    public async Task<LaravelApiResponse> GetDispatchesPagedAsync(string? mode, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
+    {
+        var result = await _repository.GetDispatchesPagedAsync(mode, actorUserId, page, pageSize, cancellationToken, financialYear);
+        var response = LaravelApiResponse.Success("dispatches", result.Items);
+        response.Extra["total"] = result.Total;
+        response.Extra["page"] = result.Page;
+        response.Extra["page_size"] = result.PageSize;
+        return response;
+    }
+
     public async Task<LaravelApiResponse> GetDispatchDetailAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken) =>
         LaravelApiResponse.Success("dispatch", await _repository.GetDispatchDetailAsync(id, actorUserId, cancellationToken)
             ?? throw NotFound("Dispatch record not found"));

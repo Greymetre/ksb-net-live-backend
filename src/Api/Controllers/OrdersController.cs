@@ -136,8 +136,13 @@ public sealed class OrdersController : ControllerBase
         [FromQuery] string? mode,
         [FromQuery(Name = "customer_id")] ulong? customerId,
         [FromQuery] int? financialYear,
+        [FromQuery] int? page,
+        [FromQuery(Name = "page_size")] int? pageSize,
         CancellationToken cancellationToken) =>
-        Ok(await _service.GetDispatchesAsync(mode, CurrentUserId(), cancellationToken, customerId, financialYear));
+        // The listing pages on the server; a call without page (the customer page) still gets every row.
+        Ok(page.HasValue && pageSize.HasValue && customerId is null
+            ? await _service.GetDispatchesPagedAsync(mode, CurrentUserId(), page.Value, pageSize.Value, cancellationToken, financialYear)
+            : await _service.GetDispatchesAsync(mode, CurrentUserId(), cancellationToken, customerId, financialYear));
 
     [Authorize]
     [RequirePermission("order_dispatch.detail")]

@@ -57,7 +57,7 @@ public sealed class CheckinReportsController : ControllerBase
         var rows = await Rows(filter, await VisibleUserIds(ct), null, null, ct);
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Checkin Checkout");
-        var headers = new[] { "ID", "Visit Date", "User ID", "Employee Code", "Employee Name", "Employee Status", "Reporting Manager", "Designation", "Division", "Branch", "Checkin Time", "Checkout Time", "Spend Time", "Checkin Address", "Checkout Address", "Distance (KM)", "Customer ID", "Customer Type", "Customer Name", "Customer Mobile", "Beat Name", "City", "District", "Pincode", "Address", "Visit Type", "Visit Remark" };
+        var headers = new[] { "ID", "Visit Date", "User ID", "Employee Code", "Employee Name", "Employee Status", "Reporting Manager", "Designation", "Zone", "Branch", "Checkin Time", "Checkout Time", "Spend Time", "Checkin Address", "Checkout Address", "Distance (KM)", "Customer ID", "Customer Type", "Customer Name", "Customer Mobile", "Beat Name", "City", "District", "Pincode", "Address", "Visit Type", "Visit Remark" };
         for (var i = 0; i < headers.Length; i++) sheet.Cell(1, i + 1).Value = headers[i];
         for (var i = 0; i < rows.Count; i++)
         {

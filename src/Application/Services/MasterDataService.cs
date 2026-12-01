@@ -468,38 +468,38 @@ public sealed class MasterDataService : IMasterDataService
         var rows = await _repository.ExportDivisionsAsync(cancellationToken, financialYear);
         return CreateWorkbook(
             "divisions.xlsx",
-            ["id", "division_name", "active", "created_by", "created_at"],
+            ["id", "zone_name", "active", "created_by", "created_at"],
             rows.Select(x => new object?[] { x.Id, x.DivisionName, x.Active, x.CreatedBy, x.CreatedAt }));
     }
 
     public async Task<LaravelApiResponse> GetDivisionAsync(ulong id, CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("division", await GetOrThrowAsync(_repository.GetDivisionAsync(id, cancellationToken), "Division not found"));
+        LaravelApiResponse.Success("division", await GetOrThrowAsync(_repository.GetDivisionAsync(id, cancellationToken), "Zone not found"));
 
     public async Task<LaravelApiResponse> CreateDivisionAsync(DivisionRequestDto request, ulong? actorUserId, CancellationToken cancellationToken)
     {
-        RequireValue(request.DivisionName, "Division name is required.");
+        RequireValue(request.DivisionName, "Zone name is required.");
         await RequireUniqueDivisionNameAsync(request.DivisionName!, null, cancellationToken);
-        return LaravelApiResponse.Success("division", await _repository.CreateDivisionAsync(request, actorUserId, cancellationToken), "Division Store Successfully");
+        return LaravelApiResponse.Success("division", await _repository.CreateDivisionAsync(request, actorUserId, cancellationToken), "Zone Store Successfully");
     }
 
     public async Task<LaravelApiResponse> UpdateDivisionAsync(ulong id, DivisionRequestDto request, ulong? actorUserId, CancellationToken cancellationToken)
     {
-        if (await _repository.GetDivisionAsync(id, cancellationToken) is null) throw NotFound("Division not found");
+        if (await _repository.GetDivisionAsync(id, cancellationToken) is null) throw NotFound("Zone not found");
         if (!string.IsNullOrWhiteSpace(request.DivisionName)) await RequireUniqueDivisionNameAsync(request.DivisionName, id, cancellationToken);
         var division = await _repository.UpdateDivisionAsync(id, request, actorUserId, cancellationToken);
-        return LaravelApiResponse.Success("division", division ?? throw NotFound("Division not found"), "Division updated successfully");
+        return LaravelApiResponse.Success("division", division ?? throw NotFound("Zone not found"), "Zone updated successfully");
     }
 
     public async Task<LaravelApiResponse> SetDivisionActiveAsync(ulong id, ActiveStatusRequestDto request, ulong? actorUserId, CancellationToken cancellationToken)
     {
         var division = await _repository.SetDivisionActiveAsync(id, request.Active, actorUserId, cancellationToken);
-        return LaravelApiResponse.Success("division", division ?? throw NotFound("Division not found"), "Division status changed successfully");
+        return LaravelApiResponse.Success("division", division ?? throw NotFound("Zone not found"), "Zone status changed successfully");
     }
 
     public async Task<LaravelApiResponse> DeleteDivisionAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken)
     {
-        if (!await _repository.DeleteDivisionAsync(id, actorUserId, cancellationToken)) throw NotFound("Division not found");
-        return LaravelApiResponse.MessageOnly("success", "Division deleted successfully!");
+        if (!await _repository.DeleteDivisionAsync(id, actorUserId, cancellationToken)) throw NotFound("Zone not found");
+        return LaravelApiResponse.MessageOnly("success", "Zone deleted successfully!");
     }
 
     public async Task<LaravelApiResponse> GetDesignationsAsync(string? search, CancellationToken cancellationToken, int? financialYear = null) =>

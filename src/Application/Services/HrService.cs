@@ -53,7 +53,7 @@ public sealed class HrService : IHrService
         var dates = request.HolidayDates ?? request.HolidayDate ?? [];
         var holidayFor = NormalizeHolidayFor(request.HolidayFor);
         if (holidayFor == "branch" && request.Branch is null or 0) throw BadRequest("Branch is required.");
-        if (holidayFor == "division" && request.DivisionId is null or 0) throw BadRequest("Division is required.");
+        if (holidayFor == "division" && request.DivisionId is null or 0) throw BadRequest("Zone is required.");
         if (dates.Length == 0 || names.Length == 0) throw BadRequest("Holiday name and date are required.");
 
         var now = DateTime.UtcNow;
@@ -81,7 +81,7 @@ public sealed class HrService : IHrService
         var dates = request.HolidayDates ?? request.HolidayDate ?? [];
         var holidayFor = NormalizeHolidayFor(request.HolidayFor);
         if (holidayFor == "branch" && request.Branch is null or 0) throw BadRequest("Branch is required.");
-        if (holidayFor == "division" && request.DivisionId is null or 0) throw BadRequest("Division is required.");
+        if (holidayFor == "division" && request.DivisionId is null or 0) throw BadRequest("Zone is required.");
         if (dates.Length == 0 || names.Length == 0) throw BadRequest("Holiday name and date are required.");
 
         holiday.Active = request.Active;
@@ -106,8 +106,9 @@ public sealed class HrService : IHrService
     public async Task<HrFileDto> ExportHolidaysAsync(HolidayListFilterDto filter, CancellationToken cancellationToken)
     {
         var rows = await _repository.GetHolidaysAsync(filter, cancellationToken);
-        return Workbook("holidays.xlsx", ["id", "holiday_for", "branch", "division", "holiday_names", "holiday_dates", "active", "created_by", "created_at"],
-            rows.Select(x => new object?[] { x.Id, x.HolidayFor, x.BranchName, x.DivisionName, x.Name, x.HolidayDate, x.Active, x.CreatedBy, x.CreatedAt }));
+        return Workbook("holidays.xlsx", ["id", "holiday_for", "branch", "zone", "holiday_names", "holiday_dates", "active", "created_by", "created_at"],
+            // holiday_for is stored as "division"; the sheet says Zone, like the screen.
+            rows.Select(x => new object?[] { x.Id, string.Equals(x.HolidayFor, "division", StringComparison.OrdinalIgnoreCase) ? "zone" : x.HolidayFor, x.BranchName, x.DivisionName, x.Name, x.HolidayDate, x.Active, x.CreatedBy, x.CreatedAt }));
     }
 
     public async Task<LaravelApiResponse> GetLeavesAsync(LeaveListFilterDto filter, CancellationToken cancellationToken) =>
@@ -481,7 +482,7 @@ public sealed class HrService : IHrService
             Search = filter.Search, FinancialYear = filter.FinancialYear, Unpaged = true, PageSize = 200
         }, cancellationToken)).Items;
         var userNames = (await _repository.GetUsersAsync(null, cancellationToken)).ToDictionary(x => x.Id, x => x.Name);
-        return Workbook("attendancereports.xlsx", ["id", "Employee Code", "Employee Name", "Employee Status", "Designation", "Branch", "Division", "Reporting Manager", "Punchin Date", "Punchin Time", "Punchout Time", "Worked Time", "Status", "Objective", "Attendance Status", "Approve/Reject Reason", "Punchin Address", "Punchout Address", "From", "Approve/Reject By"],
+        return Workbook("attendancereports.xlsx", ["id", "Employee Code", "Employee Name", "Employee Status", "Designation", "Branch", "Zone", "Reporting Manager", "Punchin Date", "Punchin Time", "Punchout Time", "Worked Time", "Status", "Objective", "Attendance Status", "Approve/Reject Reason", "Punchin Address", "Punchout Address", "From", "Approve/Reject By"],
             rows.Select(x => new object?[] { x.Id, x.EmployeeCode, x.UserName, Domain.Services.EmployeeStatus.Of(x.EmployeeStatus), x.DesignationName, x.BranchName, x.DivisionName, x.ReportingManager ?? "—", x.PunchinDate, x.PunchinTime, x.PunchoutTime ?? "misspunch", x.WorkedTime, AttendanceExportLabel(x), x.WorkingType, x.AttendanceStatusLabel, x.RemarkStatus, x.PunchinAddress, x.PunchoutAddress, x.PunchinFrom, ulong.TryParse(x.ApproveRejectBy, out var approverId) && userNames.TryGetValue(approverId, out var approverName) ? approverName : null }));
     }
 

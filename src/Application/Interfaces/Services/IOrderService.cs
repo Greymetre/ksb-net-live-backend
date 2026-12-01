@@ -17,6 +17,7 @@ public interface IOrderService
     Task<LaravelApiResponse> SetStatusAsync(ulong id, OrderStatusRequestDto request, CancellationToken cancellationToken);
     Task<LaravelApiResponse> DispatchAsync(ulong id, OrderDispatchRequestDto request, ulong? actorUserId, CancellationToken cancellationToken);
     Task<LaravelApiResponse> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null);
+    Task<LaravelApiResponse> GetDispatchesPagedAsync(string? mode, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null);
     Task<LaravelApiResponse> GetDispatchDetailAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken);
     Task<MasterDataFileDto> ExportOrdersAsync(OrderFilterDto filter, CancellationToken cancellationToken);
 }

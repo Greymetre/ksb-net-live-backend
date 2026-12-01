@@ -138,7 +138,22 @@ public sealed class OrderRepository : IOrderRepository
     public async Task<OrderDto?> GetOrderAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken) =>
         (await GetOrdersAsync(new OrderFilterDto { ActorUserId = actorUserId }, cancellationToken)).FirstOrDefault(x => x.Id == id);
 
-    public async Task<IReadOnlyCollection<OrderDispatchDto>> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null)
+    public async Task<IReadOnlyCollection<OrderDispatchDto>> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null) =>
+        await (await DispatchQueryAsync(mode, actorUserId, customerId, financialYear, cancellationToken)).Take(MaxRows).ToArrayAsync(cancellationToken);
+
+    /// <summary>One page of the dispatch listing (Fully / Partially Dispatched, Cancelled) and the
+    /// total it is a page of - the same rows and order as the unpaged call.</summary>
+    public async Task<PagedResult<OrderDispatchDto>> GetDispatchesPagedAsync(string? mode, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null)
+    {
+        var query = await DispatchQueryAsync(mode, actorUserId, null, financialYear, cancellationToken);
+        page = Pagination.Page(page);
+        pageSize = Pagination.PageSize(pageSize);
+        var total = await query.LongCountAsync(cancellationToken);
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToArrayAsync(cancellationToken);
+        return new PagedResult<OrderDispatchDto>(items, total, page, pageSize);
+    }
+
+    private async Task<IQueryable<OrderDispatchDto>> DispatchQueryAsync(string? mode, ulong? actorUserId, ulong? customerId, int? financialYear, CancellationToken cancellationToken)
     {
         var orders = _dbContext.Orders.AsNoTracking();
         orders = await ApplyVisibilityAsync(orders, actorUserId, cancellationToken);
@@ -146,7 +161,7 @@ public sealed class OrderRepository : IOrderRepository
         {
             // A cancelled line's date is when the order was cancelled - its last update.
             orders = orders.WhereFinancialYear(financialYear, x => x.UpdatedAt);
-            return await (from order in orders
+            return from order in orders
                           join detail in _dbContext.OrderDetails.AsNoTracking() on order.Id equals detail.OrderId
                           join productRow in _dbContext.Products.AsNoTracking() on detail.ProductId equals productRow.Id into products
                           from product in products.DefaultIfEmpty()
@@ -166,7 +181,7 @@ public sealed class OrderRepository : IOrderRepository
                               StatusId = 4,
                               StatusName = detail.ShippedQty > 0 ? "Partially Cancelled" : "Cancelled",
                               CreatedAt = order.UpdatedAt
-                          }).Take(MaxRows).ToArrayAsync(cancellationToken);
+                          };
         }
         var query = from sale in _dbContext.Sales.AsNoTracking().WhereFinancialYear(financialYear, x => x.DispatchDate)
                     join order in orders on sale.OrderId equals order.Id
@@ -183,7 +198,7 @@ public sealed class OrderRepository : IOrderRepository
                     };
         if (string.Equals(mode, "full", StringComparison.OrdinalIgnoreCase)) query = query.Where(x => x.StatusId == 1);
         if (string.Equals(mode, "partial", StringComparison.OrdinalIgnoreCase)) query = query.Where(x => x.StatusId == 2);
-        return await query.Take(MaxRows).ToArrayAsync(cancellationToken);
+        return query;
     }
 
     public async Task<OrderDispatchDetailDto?> GetDispatchDetailAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken)

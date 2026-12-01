@@ -85,7 +85,7 @@ public sealed class UserTargetService : IUserTargetService
         worksheet.Style.Font.FontName = "Calibri";
         worksheet.Style.Font.FontSize = 9;
 
-        var staticHeadings = new[] { "Emp Code", "User Name", "Employee Status", "Date Of Joining", "Designation", "Branch Id", "Branch Name", "Division", "Sales Type" };
+        var staticHeadings = new[] { "Emp Code", "User Name", "Employee Status", "Date Of Joining", "Designation", "Branch Id", "Branch Name", "Zone", "Sales Type" };
         for (var column = 1; column <= staticHeadings.Length; column++)
         {
             worksheet.Cell(1, column).Value = staticHeadings[column - 1];

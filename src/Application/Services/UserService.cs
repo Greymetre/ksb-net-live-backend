@@ -20,7 +20,7 @@ public sealed class UserService : IUserService
         "ID", "Employees Code", "User Name", "Designation", "Role", "Branch", "Location", "Department", "Zone",
         "Reporting To", "Mobile", "Email", "Status", "Date Of Joining", "Date Of Birth", "Date of Confirmation", "Date of leaving",
         "Grade", "Designation Code", "Employee Super Code", "Base Location Coordinates (latitude, longitude)",
-        "Reporting ID", "Role Ids", "payroll", "designation_id", "branch_id", "division_id", "department_id",
+        "Reporting ID", "Role Ids", "payroll", "designation_id", "branch_id", "zone_id", "department_id",
         "Attandance Summary Report"
     ];
 
@@ -365,7 +365,8 @@ public sealed class UserService : IUserService
         user.BranchId = row.Value("branch_id");
         user.PrimaryBranchId = row.ULong("primary_branch_id");
         user.DesignationId = row.ULong("designation_id");
-        user.DivisionId = row.ULong("division_id");
+        // The export calls this column Zone Id; a sheet from before still says division_id.
+        user.DivisionId = row.ULong("zone_id") ?? row.ULong("division_id");
         user.DepartmentId = row.ULong("department_id");
         user.WarehouseId = row.ULong("warehouse_id");
         // The reporting_id column may hold several managers as a comma-separated list - the
@@ -582,7 +583,7 @@ public sealed class UserService : IUserService
         var normalized = NormalizeHeading(heading);
         if (normalized is "id" or "employees_code" or "mobile" or "email" or "date_of_joining" or "date_of_birth" or "date_of_confirmation"
             or "date_of_leaving" or "designation_code" or "employee_super_code" or "base_location_coordinates_latitude_longitude"
-            or "reporting_id" or "role_ids" or "designation_id" or "branch_id" or "division_id" or "department_id")
+            or "reporting_id" or "role_ids" or "designation_id" or "branch_id" or "zone_id" or "division_id" or "department_id")
         {
             return value;
         }

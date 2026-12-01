@@ -19,6 +19,7 @@ public interface IOrderRepository
     /// <summary>Dispatches the actor may see; customerId narrows them to one buyer, which
     /// is how the customer page shows that customer's own dispatches.</summary>
     Task<IReadOnlyCollection<OrderDispatchDto>> GetDispatchesAsync(string? mode, ulong? actorUserId, CancellationToken cancellationToken, ulong? customerId = null, int? financialYear = null);
+    Task<Application.Common.PagedResult<OrderDispatchDto>> GetDispatchesPagedAsync(string? mode, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null);
     Task<OrderDispatchDetailDto?> GetDispatchDetailAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken);
     Task DispatchAsync(Order order, IReadOnlyCollection<OrderDetail> details, OrderDispatchRequestDto request, ulong? actorUserId, CancellationToken cancellationToken);
     Task AddOrderAsync(Order order, CancellationToken cancellationToken);
