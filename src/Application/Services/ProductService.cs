@@ -179,29 +179,75 @@ public sealed class ProductService : IProductService
     public Task<MasterDataFileDto> GetProductTemplateAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Workbook("products-template.xlsx", ["id", "segment_id", "family_id", "part_no", "product_name", "mrp", "attachment", "active"], []));
 
+    /// <summary>The import reads the Products export file itself (there is no separate template):
+    /// Product Id, Product Name, Part Number, Description, Family Id, Segment Id, Mrp, Status.
+    /// The Family / Segment name columns are ignored - links are taken by id only.
+    ///
+    /// Product Id filled  = update that product. Only the filled cells change; a blank cell keeps
+    ///                      the stored value (an explicit 0 in Mrp is saved as 0).
+    /// Product Id blank   = create. Product Name, Part Number, Segment Id, Family Id and Mrp are
+    ///                      required (Mrp may be 0); Status blank = Y.
+    /// A part number may belong to one live product only. Status must be Y or N.</summary>
     public async Task<LaravelApiResponse> UploadProductsAsync(Stream fileStream, ulong? actorUserId, CancellationToken cancellationToken)
     {
         var result = await Import(fileStream, async row =>
         {
+            var status = row.Value("status");
+            if (status is not null && !status.Equals("Y", StringComparison.OrdinalIgnoreCase) && !status.Equals("N", StringComparison.OrdinalIgnoreCase))
+                throw BadRequest("Status must be Y or N.");
+
             var request = new ProductRequestDto
             {
                 SegmentId = row.ULong("segment_id"),
                 FamilyId = row.ULong("family_id"),
-                PartNo = row.Value("part_no"),
+                PartNo = row.Value("part_number"),
                 ProductName = row.Value("product_name"),
+                Description = row.Value("description"),
                 Mrp = row.Decimal("mrp"),
-                Attachment = row.Value("attachment"),
-                Active = row.Value("active")
+                Active = status?.ToUpperInvariant()
             };
-            if (row.ULong("id") is { } id && await _repository.GetProductAsync(id, cancellationToken) is not null)
+
+            if (row.ULong("product_id") is { } id)
             {
-                await UpdateProductAsync(id, request, actorUserId, cancellationToken);
+                var existing = await _repository.GetProductAsync(id, cancellationToken)
+                    ?? throw NotFound($"Product id {id} not found.");
+                if (request.PartNo is not null && await _repository.PartNoExistsAsync(request.PartNo, id, cancellationToken))
+                    throw BadRequest($"Part number {request.PartNo} is already used by another product.");
+                await ValidateRelationsForUpdateAsync(request, existing, cancellationToken);
+                await _repository.UpdateProductAsync(id, request, actorUserId, cancellationToken);
                 return true;
             }
-            await CreateProductAsync(request, actorUserId, cancellationToken);
+
+            Require(request.ProductName, "Product Name is required for a new product.");
+            Require(request.PartNo, "Part Number is required for a new product.");
+            RequireId(request.SegmentId, "Segment Id is required for a new product.");
+            RequireId(request.FamilyId, "Family Id is required for a new product.");
+            if (request.Mrp is null) throw BadRequest("Mrp is required for a new product (0 is allowed).");
+            if (await _repository.PartNoExistsAsync(request.PartNo!, null, cancellationToken))
+                throw BadRequest($"Part number {request.PartNo} is already used. Put its Product Id in the row to update it.");
+            await ValidateProductRelationsAsync(request, cancellationToken);
+            await _repository.CreateProductAsync(request, actorUserId, cancellationToken);
             return false;
-        }, cancellationToken);
+        }, cancellationToken, requiredHeadings: ["product_id", "part_number"]);
         return LaravelApiResponse.Success("import", result, "Product import completed");
+    }
+
+    /// <summary>On update a blank Segment Id / Family Id keeps the stored one, so the family is
+    /// checked against whichever segment the product ends up with.</summary>
+    private async Task ValidateRelationsForUpdateAsync(ProductRequestDto request, ProductDto existing, CancellationToken cancellationToken)
+    {
+        // Only a change is checked: the same ids sent back (an export re-imported as it is) pass
+        // even when the product's old family no longer exists.
+        var segmentChanged = request.SegmentId.HasValue && request.SegmentId != existing.SegmentId;
+        var familyChanged = request.FamilyId.HasValue && request.FamilyId != existing.FamilyId;
+        if (!segmentChanged && !familyChanged) return;
+        if (segmentChanged) await RequireSegmentAsync(request.SegmentId!.Value, cancellationToken);
+        var familyId = request.FamilyId ?? existing.FamilyId;
+        var segmentId = request.SegmentId ?? existing.SegmentId;
+        if (!familyId.HasValue) return;
+        var family = await _repository.GetFamilyAsync(familyId.Value, cancellationToken) ?? throw NotFound("Family not found");
+        if (segmentId.HasValue && family.SegmentId != segmentId)
+            throw BadRequest("Family does not belong to the selected segment.");
     }
 
     public async Task<LaravelApiResponse> CreateProductAsync(ProductRequestDto request, ulong? actorUserId, CancellationToken cancellationToken)
@@ -276,12 +322,17 @@ public sealed class ProductService : IProductService
         return new MasterDataFileDto { FileName = fileName, Content = stream.ToArray() };
     }
 
-    private static async Task<MasterDataImportResultDto> Import(Stream stream, Func<ExcelRow, Task<bool>> importRow, CancellationToken cancellationToken)
+    private static async Task<MasterDataImportResultDto> Import(Stream stream, Func<ExcelRow, Task<bool>> importRow, CancellationToken cancellationToken, string[]? requiredHeadings = null)
     {
         using var workbook = new XLWorkbook(stream);
         var worksheet = workbook.Worksheets.First();
         var headerRow = worksheet.FirstRowUsed() ?? throw new LaravelHttpException(LaravelStatusCodes.BadRequest, "Import file is empty.");
-        var headings = headerRow.CellsUsed().ToDictionary(cell => Normalize(cell.GetString()), cell => cell.Address.ColumnNumber);
+        // A repeated heading keeps its first column rather than failing the whole file.
+        var headings = new Dictionary<string, int>();
+        foreach (var cell in headerRow.CellsUsed()) headings.TryAdd(Normalize(cell.GetString()), cell.Address.ColumnNumber);
+        var missing = (requiredHeadings ?? []).Where(x => !headings.ContainsKey(x)).ToArray();
+        if (missing.Length > 0)
+            throw new LaravelHttpException(LaravelStatusCodes.BadRequest, $"Column {string.Join(", ", missing.Select(TitleCaseHeading))} not found. Please upload the file downloaded from Export.");
         var total = 0;
         var imported = 0;
         var updated = 0;
@@ -310,7 +361,10 @@ public sealed class ProductService : IProductService
         if (value is ExportHyperlink) return value;
         if (value is not string text || string.IsNullOrWhiteSpace(text)) return value;
         var normalized = Normalize(heading);
-        if (normalized is "id" or "segment_id" or "family_id" or "part_no" or "part_number" or "mrp" or "attachment" or "created_at") return value;
+        // Name and description go out exactly as saved, so the export file can be imported back
+        // without changing them.
+        if (normalized is "id" or "segment_id" or "family_id" or "part_no" or "part_number" or "mrp" or "attachment" or "created_at"
+            or "product_name" or "description" or "status") return value;
         return FirstCaps(text);
     }
     private static void SetCellValue(IXLCell cell, object? value)
@@ -332,6 +386,7 @@ public sealed class ProductService : IProductService
     private static void Require(string? value, string message) { if (string.IsNullOrWhiteSpace(value)) throw new LaravelHttpException(LaravelStatusCodes.BadRequest, message); }
     private static void RequireId(ulong? value, string message) { if (value is null or 0) throw new LaravelHttpException(LaravelStatusCodes.BadRequest, message); }
     private static LaravelHttpException NotFound(string message) => new(LaravelStatusCodes.NotFound, message);
+    private static LaravelHttpException BadRequest(string message) => new(LaravelStatusCodes.BadRequest, message);
 
     private sealed class ExcelRow
     {

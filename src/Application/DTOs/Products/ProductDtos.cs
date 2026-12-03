@@ -76,4 +76,6 @@ public sealed class ProductRequestDto
     public string? ProductName { get; set; }
     public decimal? Mrp { get; set; }
     public string? Attachment { get; set; }
+    /// <summary>Only the import sends it; null leaves the stored description alone.</summary>
+    public string? Description { get; set; }
 }

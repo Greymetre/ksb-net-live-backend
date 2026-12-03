@@ -50,6 +50,10 @@ public sealed class LoyaltySchemeRepository : ILoyaltySchemeRepository
         }
 
         query = query.WhereFinancialYear(filter.FinancialYear, x => x.StartDate);
+        if (LoyaltyAudience.IsInfluencer(filter.Audience) is bool influencerTab)
+            query = influencerTab
+                ? query.Where(x => x.CustomerType == LoyaltyAudience.InfluencerSchemeType)
+                : query.Where(x => x.CustomerType != LoyaltyAudience.InfluencerSchemeType);
 
         var schemes = await query
             .Include(x => x.Slabs)

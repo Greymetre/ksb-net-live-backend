@@ -1022,6 +1022,14 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         if (filter.FromDate.HasValue) query = query.Where(x => x.Invoice.InvoiceDate.Date >= filter.FromDate.Value.Date);
         if (filter.ToDate.HasValue) query = query.Where(x => x.Invoice.InvoiceDate.Date <= filter.ToDate.Value.Date);
         query = query.WhereFinancialYear(filter.FinancialYear, x => x.Invoice.InvoiceDate);
+        if (LoyaltyAudience.IsInfluencer(filter.Audience) is bool influencerTab)
+        {
+            var influencerSchemeIds = _dbContext.LoyaltySchemes.AsNoTracking()
+                .Where(s => s.CustomerType == LoyaltyAudience.InfluencerSchemeType).Select(s => (ulong?)s.Id);
+            query = influencerTab
+                ? query.Where(x => influencerSchemeIds.Contains(x.Invoice.LoyaltySchemeId))
+                : query.Where(x => x.Invoice.LoyaltySchemeId == null || !influencerSchemeIds.Contains(x.Invoice.LoyaltySchemeId));
+        }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {

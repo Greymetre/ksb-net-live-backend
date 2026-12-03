@@ -47,6 +47,8 @@ public sealed class RedemptionFilterDto
     public string? Search { get; set; }
     /// <summary>Jan-Dec year the redemption was requested in. Empty = all years.</summary>
     public int? FinancialYear { get; set; }
+    /// <summary>Retailer / Influencer tab (scheme customer type) - see LoyaltyAudience. Empty = both.</summary>
+    public string? Audience { get; set; }
     public int? Status { get; set; }
     public string? RedeemMode { get; set; }
 

@@ -205,6 +205,17 @@ public sealed class ProductRepository : IProductRepository
         return query;
     }
 
+    /// <summary>Is this part number already on another live product? Compared without case or
+    /// surrounding spaces, against part_no and product_code (kept equal to it).</summary>
+    public Task<bool> PartNoExistsAsync(string partNo, ulong? excludeId, CancellationToken cancellationToken)
+    {
+        var value = partNo.Trim().ToLower();
+        return _dbContext.Products.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(x => x.DeletedAt == null
+                && (excludeId == null || x.Id != excludeId)
+                && ((x.PartNo != null && x.PartNo.Trim().ToLower() == value) || (x.ProductCode != null && x.ProductCode.Trim().ToLower() == value)), cancellationToken);
+    }
+
     public Task<ProductDto?> GetProductAsync(ulong id, CancellationToken cancellationToken) =>
         ProjectProducts(ProductQuery(true).Where(x => x.Id == id)).FirstOrDefaultAsync(cancellationToken);
 
@@ -222,6 +233,7 @@ public sealed class ProductRepository : IProductRepository
             // Kept equal to part_no: the export, the order screens and the SFA read product_code.
             ProductCode = request.PartNo.Trim(),
             ProductImage = NormalizeText(request.Attachment) ?? string.Empty,
+            Description = NormalizeText(request.Description) ?? string.Empty,
             CreatedBy = actorUserId,
             CreatedAt = now,
             UpdatedAt = now
@@ -249,11 +261,13 @@ public sealed class ProductRepository : IProductRepository
             product.ProductCode = product.PartNo;
         }
         if (request.Attachment is not null) product.ProductImage = NormalizeText(request.Attachment) ?? string.Empty;
+        if (request.Description is not null) product.Description = NormalizeText(request.Description) ?? string.Empty;
         product.Active = NormalizeActive(request.Active, product.Active);
         product.UpdatedBy = actorUserId;
         product.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
-        await SaveProductDetailAsync(product.Id, request.Mrp, cancellationToken);
+        // No MRP sent = keep the stored price. An explicit 0 is a price like any other.
+        if (request.Mrp.HasValue) await SaveProductDetailAsync(product.Id, request.Mrp, cancellationToken);
         return await GetProductAsync(id, cancellationToken);
     }
 

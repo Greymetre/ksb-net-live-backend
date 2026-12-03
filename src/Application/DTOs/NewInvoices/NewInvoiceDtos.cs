@@ -162,6 +162,8 @@ public sealed class NewInvoiceFilterDto
     public DateTime? ToDate { get; set; }
     /// <summary>Jan-Dec year of the invoice date. Empty = all years.</summary>
     public int? FinancialYear { get; set; }
+    /// <summary>Retailer / Influencer tab (scheme customer type) - see LoyaltyAudience. Empty = both.</summary>
+    public string? Audience { get; set; }
     public string? Search { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 10;

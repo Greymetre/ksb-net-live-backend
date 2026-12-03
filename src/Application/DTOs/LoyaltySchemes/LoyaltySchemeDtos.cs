@@ -164,6 +164,8 @@ public sealed class LoyaltySchemeFilterDto
     public string? Status { get; set; }
     /// <summary>Jan-Dec year the scheme starts in. Empty = all years.</summary>
     public int? FinancialYear { get; set; }
+    /// <summary>Retailer / Influencer tab (scheme customer type) - see LoyaltyAudience. Empty = both.</summary>
+    public string? Audience { get; set; }
     /// <summary>Who is asking. A dealer login holds scheme.view, so it reaches this listing
     /// too - and must not be shown a scheme that names it in Excluded dealers.</summary>
     public ulong? ActorUserId { get; set; }

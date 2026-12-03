@@ -35,7 +35,7 @@ public sealed class NewInvoiceService : INewInvoiceService
             SchemeId = filter.SchemeId, RetailerSearch = filter.RetailerSearch, InvoiceNumber = filter.InvoiceNumber,
             ApprovalStatus = filter.ApprovalStatus, ApprovalStatuses = filter.ApprovalStatuses,
             BranchId = filter.BranchId, DivisionIds = filter.DivisionIds, AssignedUserId = filter.AssignedUserId,
-            FromDate = filter.FromDate, ToDate = filter.ToDate, FinancialYear = filter.FinancialYear, Search = filter.Search, Unpaged = true
+            FromDate = filter.FromDate, ToDate = filter.ToDate, FinancialYear = filter.FinancialYear, Audience = filter.Audience, Search = filter.Search, Unpaged = true
         };
         var summaryInvoices = (await _repository.GetInvoicesAsync(summaryFilter, actorUserId, cancellationToken)).Items;
         var summary = BuildSummary(summaryInvoices);
@@ -48,7 +48,7 @@ public sealed class NewInvoiceService : INewInvoiceService
             DistributorCustomerId = filter.DistributorCustomerId, SecondaryCustomerIds = filter.SecondaryCustomerIds,
             SchemeId = filter.SchemeId, RetailerSearch = filter.RetailerSearch, InvoiceNumber = filter.InvoiceNumber,
             BranchId = filter.BranchId, DivisionIds = filter.DivisionIds, AssignedUserId = filter.AssignedUserId,
-            FromDate = filter.FromDate, ToDate = filter.ToDate, FinancialYear = filter.FinancialYear, Search = filter.Search, Unpaged = true
+            FromDate = filter.FromDate, ToDate = filter.ToDate, FinancialYear = filter.FinancialYear, Audience = filter.Audience, Search = filter.Search, Unpaged = true
         };
         var stageCounts = await _repository.GetInvoiceSummaryAsync(stageFilter, actorUserId, cancellationToken);
 
@@ -74,7 +74,7 @@ public sealed class NewInvoiceService : INewInvoiceService
 
         // Hold takes a remark and no amount, so it contributes one column, not two.
         return CreateWorkbook(fileName,
-            ["id", "retailer_id", "customer", "shop", "mobile", "dealer_code", "assigned_dealer", "assigned_employee", "city", "zone", "branch", "invoice_date", "invoice_number", "amount", "hold_remark", "ss_approved_amount", "ss_remark", "ss_approved_by", "ss_approved_at", "sales_approved_amount", "sales_remark", "sales_approved_by", "sales_approved_at", "ho_approved_amount", "ho_remark", "ho_approved_by", "ho_approved_at", "scheme_name", "points", "scheme_hint", "attachment", "status", "created_by", "created_at"],
+            ["id", AudienceIdHeading(filter.Audience), "customer", "shop", "mobile", "dealer_code", "assigned_dealer", "assigned_employee", "city", "zone", "branch", "invoice_date", "invoice_number", "amount", "hold_remark", "ss_approved_amount", "ss_remark", "ss_approved_by", "ss_approved_at", "sales_approved_amount", "sales_remark", "sales_approved_by", "sales_approved_at", "ho_approved_amount", "ho_remark", "ho_approved_by", "ho_approved_at", "scheme_name", "points", "scheme_hint", "attachment", "status", "created_by", "created_at"],
             invoices.Select(x => new object?[]
             {
                 x.Id,
@@ -401,7 +401,7 @@ public sealed class NewInvoiceService : INewInvoiceService
 
         if (invoice.SecondaryCustomerId != request.SecondaryCustomerId)
         {
-            changes.Add($"Retailer: {Or(before?.CustomerName)} -> {Or(resolved.RetailerName)}");
+            changes.Add($"Customer: {Or(before?.CustomerName)} -> {Or(resolved.RetailerName)}");
         }
 
         if (invoice.LoyaltySchemeId != request.SchemeId)
@@ -694,7 +694,7 @@ public sealed class NewInvoiceService : INewInvoiceService
         if (errors.Count > 0) throw Http(LaravelStatusCodes.NoContentLikeValidation, errors);
 
         var retailer = await _repository.GetRetailerAsync(request.SecondaryCustomerId, actorUserId, cancellationToken);
-        if (retailer is null) throw Http(LaravelStatusCodes.NoContentLikeValidation, new { secondary_customer_id = new[] { "Only a retailer customer within your access can be selected." } });
+        if (retailer is null) throw Http(LaravelStatusCodes.NoContentLikeValidation, new { secondary_customer_id = new[] { "Only a retailer or influencer within your access can be selected." } });
         // Two independent guards - a customer may be inactive, or rejected, or both - and an invoice
         // must not be raised in either case. This one place covers the CRM, the SFA app and the
         // Vriddhi app, on both create and edit, since all of them validate through here.
@@ -823,6 +823,15 @@ public sealed class NewInvoiceService : INewInvoiceService
         if (string.IsNullOrWhiteSpace(value)) return null;
         return value.Trim();
     }
+
+    /// <summary>The id column of the invoice export, named for the tab it came from: Retailer Id,
+    /// Influencer Id, or Customer Id when the export is not split (customer view).</summary>
+    private static string AudienceIdHeading(string? audience) => LoyaltyAudience.IsInfluencer(audience) switch
+    {
+        true => "influencer_id",
+        false => "retailer_id",
+        null => "customer_id"
+    };
 
     private static MasterDataFileDto CreateWorkbook(string fileName, string[] headings, IEnumerable<object?[]> rows)
     {

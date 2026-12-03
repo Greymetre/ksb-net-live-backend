@@ -54,6 +54,14 @@ public sealed class RedemptionRepository : IRedemptionRepository
         if (filter.CustomerId.HasValue) query = query.Where(x => x.Redemption.CustomerId == filter.CustomerId.Value);
         if (filter.Status.HasValue) query = query.Where(x => x.Redemption.Status == filter.Status.Value);
         query = query.WhereFinancialYear(filter.FinancialYear, x => x.Redemption.CreatedAt);
+        if (LoyaltyAudience.IsInfluencer(filter.Audience) is bool influencerTab)
+        {
+            var influencerSchemeIds = _dbContext.LoyaltySchemes.AsNoTracking()
+                .Where(s => s.CustomerType == LoyaltyAudience.InfluencerSchemeType).Select(s => (ulong?)s.Id);
+            query = influencerTab
+                ? query.Where(x => influencerSchemeIds.Contains(x.Redemption.LoyaltySchemeId))
+                : query.Where(x => x.Redemption.LoyaltySchemeId == null || !influencerSchemeIds.Contains(x.Redemption.LoyaltySchemeId));
+        }
         if (!string.IsNullOrWhiteSpace(filter.RedeemMode))
         {
             var mode = filter.RedeemMode.Trim();

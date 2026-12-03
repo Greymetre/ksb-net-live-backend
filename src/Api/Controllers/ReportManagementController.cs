@@ -70,19 +70,30 @@ public sealed class ReportManagementController : ControllerBase
             .Select(x => new { id = x.Id, name = x.DivisionName }).ToListAsync(cancellationToken)).Where(x => ZoneOrder.IsSalesZone(x.name)).ByZone(x => x.name).ToList();
         var schemeRows = await _db.LoyaltySchemes.AsNoTracking().Where(x => x.Status == "Published" && x.DeletedAt == null)
             .OrderByDescending(x => x.StartDate).ThenBy(x => x.SchemeName)
-            .Select(x => new { id = x.Id, name = x.SchemeName, code = x.SchemeCode, start_date = x.StartDate, end_date = x.EndDate, report_zone_ids = x.ReportZoneIds })
+            .Select(x => new { id = x.Id, name = x.SchemeName, code = x.SchemeCode, start_date = x.StartDate, end_date = x.EndDate, report_zone_ids = x.ReportZoneIds, customer_type = x.CustomerType })
             .ToListAsync(cancellationToken);
         // zone_ids = the scheme's "Report Zones" (division ids). The filters show a scheme only
         // when a selected zone is among these; empty means it is hidden once a zone is picked.
         var schemes = schemeRows.Select(x => new
         {
             x.id, x.name, x.code, x.start_date, x.end_date,
-            zone_ids = ParseIdArray(x.report_zone_ids)
+            zone_ids = ParseIdArray(x.report_zone_ids),
+            // Retailer / Influencer tab on the loyalty reports picks schemes by this.
+            audience = x.customer_type == LoyaltyAudience.InfluencerSchemeType ? "influencer" : "retailer"
         }).ToList();
         // Branches (each with its zone) feed the Wallet Report's Branch filter; the other
         // Loyalty Performance sheets ignore them.
         var branches = await BranchOptionRowsAsync(cancellationToken);
         return Ok(new { segments, zones, schemes, branches });
+    }
+
+    /// <summary>The customer type that earns under a scheme: 3 (Influencer) for an Influencer
+    /// scheme, 2 (Retailer) for every other one.</summary>
+    private async Task<ulong> SchemeMemberTypeAsync(ulong? schemeId, CancellationToken cancellationToken)
+    {
+        var type = schemeId is null ? null : await _db.LoyaltySchemes.AsNoTracking()
+            .Where(x => x.Id == schemeId).Select(x => x.CustomerType).FirstOrDefaultAsync(cancellationToken);
+        return type == LoyaltyAudience.InfluencerSchemeType ? 3UL : 2UL;
     }
 
     /// <summary>Parses a stored JSON id array ("[1,2,3]") into ids; empty/invalid gives none.</summary>
@@ -2199,18 +2210,21 @@ WHERE customertype = 1 AND deleted_at IS NULL AND executive_id IN ({string.Join(
         // employee_details junction or the customer's own executive_id - to an employee of a
         // selected zone, plus every retailer that raised an invoice under the scheme in the
         // period. A retailer with no business in the period still appears, reading zero.
+        // Influencer schemes are earned by influencers, every other scheme by retailers.
+        var memberType = await SchemeMemberTypeAsync(filter.SchemeId, cancellationToken);
+        var memberLabel = memberType == 3 ? "Influencer" : "Retailer";
         var zoneEmpCsv = string.Join(',', zoneEmployees.Keys);
         var assignRows = zoneEmployees.Count == 0 ? [] : await Query($@"
 SELECT CAST(ed.customer_id AS bigint) rid FROM employee_details ed
-JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL
+JOIN customers c ON c.id = ed.customer_id AND c.customertype = {memberType} AND c.deleted_at IS NULL
 WHERE ed.deleted_at IS NULL AND ed.active = 'Y' AND ed.user_id IN ({zoneEmpCsv})
 UNION SELECT CAST(id AS bigint) rid FROM customers
-WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
+WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
         var assignedRetailerIds = assignRows.Select(r => ULong(r, "rid")).ToHashSet();
 
         var allRetailerIds = assignedRetailerIds.Concat(invoices.Select(x => x.SecondaryCustomerId)).Distinct().ToArray();
         var retailers = await _db.Customers.AsNoTracking()
-            .Where(x => x.CustomerType == 2 && allRetailerIds.Contains(x.Id))
+            .Where(x => x.CustomerType == memberType && allRetailerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name, x.CustomFields, x.ExecutiveId, x.ParentId })
             .ToListAsync(cancellationToken);
 
@@ -2325,10 +2339,10 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
             .ToList();
 
         using var workbook = new XLWorkbook();
-        var sheet = workbook.Worksheets.Add("Retailer Wise");
+        var sheet = workbook.Worksheets.Add($"{memberLabel} Wise");
 
         // Columns 1-12 are standalone headers; 13-18 sit under a merged "Loyalty Program Performance".
-        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", "Retailer ID", "Retailer Name", "Place", "Act Sec Sales (Lac)" };
+        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", $"{memberLabel} ID", $"{memberLabel} Name", "Place", "Act Sec Sales (Lac)" };
         var perfHeaders = new[] { "Total Invoice Amount (Lac)", "Approved Invoice Val (Lac)", "Slab Qualified", "Incentive %", "Incentive Amount", "KYC Pending" };
         const int totalColumns = 18;
         const int perfStart = 13; // first "Loyalty Program Performance" column
@@ -2407,7 +2421,7 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
         sheet.Range(3, 17, lastRow, 17).Style.NumberFormat.Format = "#,##0";
         sheet.SheetView.FreezeRows(2); sheet.Columns().AdjustToContents(1, lastRow, 8, 45);
         using var stream = new MemoryStream(); workbook.SaveAs(stream);
-        var fileName = invoicedOnly ? "Loyalty_Performance_Invoiced_Retailers.xlsx" : "Loyalty_Performance_Retailer_Wise.xlsx";
+        var fileName = invoicedOnly ? $"Loyalty_Performance_Invoiced_{memberLabel}s.xlsx" : $"Loyalty_Performance_{memberLabel}_Wise.xlsx";
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
@@ -2458,18 +2472,21 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
             .GroupBy(x => x.InvoiceId)
             .ToDictionary(x => x.Key, x => x.First().Amount);
 
+        // Influencer schemes are earned by influencers, every other scheme by retailers.
+        var memberType = await SchemeMemberTypeAsync(filter.SchemeId, cancellationToken);
+        var memberLabel = memberType == 3 ? "Influencer" : "Retailer";
         var zoneEmpCsv = string.Join(',', zoneEmployees.Keys);
         var assignRows = zoneEmployees.Count == 0 ? [] : await Query($@"
 SELECT CAST(ed.customer_id AS bigint) rid FROM employee_details ed
-JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL
+JOIN customers c ON c.id = ed.customer_id AND c.customertype = {memberType} AND c.deleted_at IS NULL
 WHERE ed.deleted_at IS NULL AND ed.active = 'Y' AND ed.user_id IN ({zoneEmpCsv})
 UNION SELECT CAST(id AS bigint) rid FROM customers
-WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
+WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
         var assignedRetailerIds = assignRows.Select(r => ULong(r, "rid")).ToHashSet();
 
         var allRetailerIds = assignedRetailerIds.Concat(invoices.Select(x => x.SecondaryCustomerId)).Distinct().ToArray();
         var retailers = await _db.Customers.AsNoTracking()
-            .Where(x => x.CustomerType == 2 && allRetailerIds.Contains(x.Id))
+            .Where(x => x.CustomerType == memberType && allRetailerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name, x.CustomFields, x.ExecutiveId, x.ParentId })
             .ToListAsync(cancellationToken);
 
@@ -2595,7 +2612,7 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Payout");
 
-        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", "Retailer ID", "Retailer Name", "Place", "Act Sec Sales (Lac)" };
+        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", $"{memberLabel} ID", $"{memberLabel} Name", "Place", "Act Sec Sales (Lac)" };
         var perfHeaders = new[] { "Total Invoice Amount (Lac)", "Approved Invoice Val (Lac)", "Slab Qualified", "Incentive %", "Incentive Amount", "KYC Pending" };
         var payoutHeaders = new[] { "Bank Name", "Bank a/c No", "UPI Details", "PAN No.", "Aadhar No", "GST No", "Address", "Prop Name", "Prop Mobile" };
         const int perfStart = 13;
@@ -2716,16 +2733,19 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
 
         // Retailers assigned to a selected-zone/branch employee (junction or executive_id column),
         // kept to the ones that actually invoiced under the scheme.
+        // Influencer schemes are earned by influencers, every other scheme by retailers.
+        var memberType = await SchemeMemberTypeAsync(filter.SchemeId, cancellationToken);
+        var memberLabel = memberType == 3 ? "Influencer" : "Retailer";
         var zoneEmpCsv = string.Join(',', zoneEmployees.Keys);
         var assignRows = zoneEmployees.Count == 0 ? [] : await Query($@"
 SELECT CAST(ed.customer_id AS bigint) rid FROM employee_details ed
-JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL
+JOIN customers c ON c.id = ed.customer_id AND c.customertype = {memberType} AND c.deleted_at IS NULL
 WHERE ed.deleted_at IS NULL AND ed.active = 'Y' AND ed.user_id IN ({zoneEmpCsv})
-UNION SELECT CAST(id AS bigint) rid FROM customers WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
+UNION SELECT CAST(id AS bigint) rid FROM customers WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
         var retailerIds = assignRows.Select(r => ULong(r, "rid")).Where(invoicedRetailerIds.Contains).Distinct().ToList();
 
         var retailers = await _db.Customers.AsNoTracking()
-            .Where(x => x.CustomerType == 2 && retailerIds.Contains(x.Id))
+            .Where(x => x.CustomerType == memberType && retailerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name, x.CustomFields, x.ExecutiveId, x.ParentId })
             .ToListAsync(cancellationToken);
 
@@ -2786,7 +2806,7 @@ UNION SELECT CAST(id AS bigint) rid FROM customers WHERE customertype = 2 AND de
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Wallet Report");
-        var headers = new[] { "Zone", "Branch", "Dealer Code", "Dealer", "Employee Name", "Deg", "Reporting Manager", "Retailer Name",
+        var headers = new[] { "Zone", "Branch", "Dealer Code", "Dealer", "Employee Name", "Deg", "Reporting Manager", $"{memberLabel} Name",
             "Total Points Earned", "Total Regular Earned", "Total Booster Earned", "Total Redeem Point", "Total Reject Point", "Total Balance Point" };
         const int labelColumns = 8;
         for (var i = 0; i < headers.Length; i++) sheet.Cell(1, i + 1).Value = headers[i];
@@ -2890,17 +2910,20 @@ UNION SELECT CAST(id AS bigint) rid FROM customers WHERE customertype = 2 AND de
                 .ToListAsync(cancellationToken))
             .GroupBy(x => x.InvoiceId).ToDictionary(x => x.Key, x => x.First().Amount);
 
+        // Influencer schemes are earned by influencers, every other scheme by retailers.
+        var memberType = await SchemeMemberTypeAsync(filter.SchemeId, cancellationToken);
+        var memberLabel = memberType == 3 ? "Influencer" : "Retailer";
         var zoneEmpCsv = string.Join(',', zoneEmployees.Keys);
         var assignRows = zoneEmployees.Count == 0 ? [] : await Query($@"
 SELECT CAST(ed.customer_id AS bigint) rid FROM employee_details ed
-JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL
+JOIN customers c ON c.id = ed.customer_id AND c.customertype = {memberType} AND c.deleted_at IS NULL
 WHERE ed.deleted_at IS NULL AND ed.active = 'Y' AND ed.user_id IN ({zoneEmpCsv})
 UNION SELECT CAST(id AS bigint) rid FROM customers
-WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
+WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
         var assignedRetailerIds = assignRows.Select(r => ULong(r, "rid")).ToHashSet();
         var allRetailerIds = assignedRetailerIds.Concat(invoices.Select(x => x.SecondaryCustomerId)).Distinct().ToArray();
         var retailers = await _db.Customers.AsNoTracking()
-            .Where(x => x.CustomerType == 2 && allRetailerIds.Contains(x.Id))
+            .Where(x => x.CustomerType == memberType && allRetailerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.CustomFields, x.ExecutiveId })
             .ToListAsync(cancellationToken);
 
@@ -2984,7 +3007,7 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("ASR Wise");
-        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "No.of Retailers Registered", "No.of Retailers Invoiced", "% Invoiced", "No.of Retailers Qualified", "% Qualified", "KYC Pending", "Act Sec Sales (Lac)" };
+        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", $"No.of {memberLabel}s Registered", $"No.of {memberLabel}s Invoiced", "% Invoiced", $"No.of {memberLabel}s Qualified", "% Qualified", "KYC Pending", "Act Sec Sales (Lac)" };
         var perfHeaders = new[] { "Total Invoice Amount (Lac)", "Approved Invoice Val (Lac)", "Incentive Amount" };
         const int totalColumns = 16;
         const int perfStart = 14;
@@ -3108,17 +3131,20 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
                 .ToListAsync(cancellationToken))
             .GroupBy(x => x.InvoiceId).ToDictionary(x => x.Key, x => x.First().Amount);
 
+        // Influencer schemes are earned by influencers, every other scheme by retailers.
+        var memberType = await SchemeMemberTypeAsync(filter.SchemeId, cancellationToken);
+        var memberLabel = memberType == 3 ? "Influencer" : "Retailer";
         var zoneEmpCsv = string.Join(',', zoneEmployees.Keys);
         var assignRows = zoneEmployees.Count == 0 ? [] : await Query($@"
 SELECT CAST(ed.customer_id AS bigint) rid FROM employee_details ed
-JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL
+JOIN customers c ON c.id = ed.customer_id AND c.customertype = {memberType} AND c.deleted_at IS NULL
 WHERE ed.deleted_at IS NULL AND ed.active = 'Y' AND ed.user_id IN ({zoneEmpCsv})
 UNION SELECT CAST(id AS bigint) rid FROM customers
-WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
+WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})", cancellationToken);
         var assignedRetailerIds = assignRows.Select(r => ULong(r, "rid")).ToHashSet();
         var allRetailerIds = assignedRetailerIds.Concat(invoices.Select(x => x.SecondaryCustomerId)).Distinct().ToArray();
         var retailers = await _db.Customers.AsNoTracking()
-            .Where(x => x.CustomerType == 2 && allRetailerIds.Contains(x.Id))
+            .Where(x => x.CustomerType == memberType && allRetailerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.CustomFields, x.ExecutiveId, x.ParentId })
             .ToListAsync(cancellationToken);
 
@@ -3234,7 +3260,7 @@ WHERE customertype = 2 AND deleted_at IS NULL AND executive_id IN ({zoneEmpCsv})
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Dealer Wise");
-        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", "No.of Retailers Registered", "No.of Retailers Invoiced", "% Invoiced", "No.of Retailers Qualified", "% Qualified", "KYC Pending", "Primary Sales", "Act Sec Sales (Lac)" };
+        var topHeaders = new[] { "Zone", "Branch", "Employee Name", "Designation", "Employee Status", "Reporting Mgr", "Dealer Code", "Dealer", $"No.of {memberLabel}s Registered", $"No.of {memberLabel}s Invoiced", "% Invoiced", $"No.of {memberLabel}s Qualified", "% Qualified", "KYC Pending", "Primary Sales", "Act Sec Sales (Lac)" };
         var perfHeaders = new[] { "Total Invoice Amount (Lac)", "Approved Invoice Val (Lac)", "Incentive Amount", "% Retailing" };
         const int totalColumns = 20;
         const int perfStart = 17;

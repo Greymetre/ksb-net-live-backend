@@ -22,6 +22,7 @@ public interface IProductRepository
     Task<bool> DeleteFamilyAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken);
 
     Task<IReadOnlyCollection<ProductDto>> GetProductsAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, CancellationToken cancellationToken, int? financialYear = null);
+    Task<bool> PartNoExistsAsync(string partNo, ulong? excludeId, CancellationToken cancellationToken);
     Task<PagedResult<ProductDto>> GetProductsPagedAsync(ulong? segmentId, ulong? familyId, string? search, bool includeInactive, int page, int pageSize, CancellationToken cancellationToken, int? financialYear = null);
     Task<ProductDto?> GetProductAsync(ulong id, CancellationToken cancellationToken);
     Task<ProductDto> CreateProductAsync(ProductRequestDto request, ulong? actorUserId, CancellationToken cancellationToken);

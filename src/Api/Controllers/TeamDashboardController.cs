@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Globalization;
 using System.Security.Claims;
 using Api.Filters;
@@ -283,7 +284,7 @@ public sealed class TeamDashboardController : ControllerBase
     /// </summary>
     [RequirePermission("dashboard.loyalty")]
     [HttpGet("loyalty")]
-    public async Task<IActionResult> Loyalty(CancellationToken ct)
+    public async Task<IActionResult> Loyalty([FromQuery] string? audience, CancellationToken ct)
     {
         var scope = await ResolveScopeAsync(ct);
         if (scope is null) return Ok(new { status = "success", is_team = false });
@@ -299,7 +300,9 @@ public sealed class TeamDashboardController : ControllerBase
         {
             Unpaged = true,
             FromDate = yearStart,
-            ToDate = yearEnd
+            ToDate = yearEnd,
+            // Retailer / Influencer tab - see LoyaltyAudience.
+            Audience = audience
         }, null, ct)).Items;
         var invoices = rows.GroupBy(x => x.Id).Select(x => x.First()).ToList();
 
@@ -340,8 +343,11 @@ public sealed class TeamDashboardController : ControllerBase
         }).ToList();
 
         var today = DateOnly.FromDateTime(now.Date);
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience);
         var schemeRows = await _db.LoyaltySchemes.AsNoTracking()
             .Where(x => x.DeletedAt == null && (x.SchemeType == "Invoice" || x.SchemeType == "Quantity"))
+            .Where(x => influencerTab == null
+                || (influencerTab == true ? x.CustomerType == LoyaltyAudience.InfluencerSchemeType : x.CustomerType != LoyaltyAudience.InfluencerSchemeType))
             .Select(x => new { x.Id, x.SchemeName, x.SchemeCode, x.SchemeTag, x.Status, x.StartDate, x.EndDate })
             .ToListAsync(ct);
 
