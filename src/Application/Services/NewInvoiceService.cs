@@ -120,9 +120,9 @@ public sealed class NewInvoiceService : INewInvoiceService
     public async Task<LaravelApiResponse> GetRetailersAsync(string? search, ulong? actorUserId, CancellationToken cancellationToken) =>
         LaravelApiResponse.Success("retailers", await _repository.GetRetailerOptionsAsync(search, actorUserId, cancellationToken));
 
-    public async Task<LaravelApiResponse> GetRetailersAsync(string? search, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetRetailersAsync(string? search, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, string? audience = null)
     {
-        var result = await _repository.GetRetailerOptionPageAsync(search, actorUserId, page, pageSize, cancellationToken);
+        var result = await _repository.GetRetailerOptionPageAsync(search, actorUserId, page, pageSize, cancellationToken, audience);
         var response = LaravelApiResponse.Success("retailers", result.Items);
         response.Extra["total"] = result.Total;
         response.Extra["page"] = result.Page;
@@ -148,8 +148,8 @@ public sealed class NewInvoiceService : INewInvoiceService
         return LaravelApiResponse.Success("schemes", await _repository.GetEligibleSchemeOptionsAsync(customerId, invoiceDate.Value, cancellationToken));
     }
 
-    public async Task<LaravelApiResponse> GetSchemeFilterOptionsAsync(CancellationToken cancellationToken) =>
-        LaravelApiResponse.Success("schemes", await _repository.GetInvoiceSchemeFilterOptionsAsync(cancellationToken));
+    public async Task<LaravelApiResponse> GetSchemeFilterOptionsAsync(CancellationToken cancellationToken, string? audience = null) =>
+        LaravelApiResponse.Success("schemes", await _repository.GetInvoiceSchemeFilterOptionsAsync(cancellationToken, audience));
 
     /// <summary>The products a Quantity Slab scheme covers, for the invoice table's product dropdown.</summary>
     public async Task<LaravelApiResponse> GetSchemeProductsAsync(ulong schemeId, CancellationToken cancellationToken) =>

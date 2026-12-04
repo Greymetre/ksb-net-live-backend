@@ -101,7 +101,7 @@ public sealed class FieldKonnectCustomerRestController : ControllerBase
         try
         {
             var type = Request.Query["type"].ToString();
-            if (string.IsNullOrWhiteSpace(type) || !new[] { "DEALER", "RETAILER", "INFLUENCER", "WORKSHOP", "MECHANIC", "GARAGE" }.Contains(type, StringComparer.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(type) || !new[] { "DEALER", "RETAILER", "INFLUENCER", "LOYALTY", "WORKSHOP", "MECHANIC", "GARAGE" }.Contains(type, StringComparer.OrdinalIgnoreCase))
             {
                 return BadRequest(new { status = "error", message = "Validation failed", errors = new { type = new[] { "Invalid or missing type parameter." } } });
             }
@@ -156,7 +156,7 @@ public sealed class FieldKonnectCustomerRestController : ControllerBase
         {
             var type = Request.Query["type"].ToString();
             if (string.IsNullOrWhiteSpace(type)) type = "RETAILER";
-            if (!new[] { "DEALER", "RETAILER", "INFLUENCER", "WORKSHOP", "MECHANIC", "GARAGE" }.Contains(type, StringComparer.OrdinalIgnoreCase))
+            if (!new[] { "DEALER", "RETAILER", "INFLUENCER", "LOYALTY", "WORKSHOP", "MECHANIC", "GARAGE" }.Contains(type, StringComparer.OrdinalIgnoreCase))
             {
                 return BadRequest(new { status = "error", message = "Validation failed", errors = new { type = new[] { "Invalid type parameter." } } });
             }
@@ -253,7 +253,7 @@ LEFT JOIN customers agri_dealer ON agri_dealer.id = " + FirstIdSql("$.agri_distr
     ORDER BY c.created_at DESC, c.id DESC
     OFFSET {offset} ROWS FETCH NEXT {perPage} ROWS ONLY
 )
-SELECT c.id, c.id AS customer_id, @fallback_type AS type,
+SELECT c.id, c.id AS customer_id, CASE WHEN @fallback_type = 'LOYALTY' THEN CASE WHEN c.customertype = 3 THEN 'INFLUENCER' ELSE 'RETAILER' END ELSE @fallback_type END AS type,
 COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.owner_name'), ''), NULLIF(c.name, '')) AS owner_name,
 COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.shop_name'), ''), NULLIF(c.name, '')) AS shop_name,
 COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.legal_name'), ''), NULLIF(c.name, '')) AS legal_name,
@@ -1279,7 +1279,7 @@ LEFT JOIN customer_types ctype ON ctype.id = c.customertype AND ctype.deleted_at
 WHERE {where}", cancellationToken, parameters.ToArray());
         var rows = await QueryRows($@"SELECT DISTINCT c.id,
 c.id AS customer_id,
-@fallback_type AS type,
+CASE WHEN @fallback_type = 'LOYALTY' THEN CASE WHEN c.customertype = 3 THEN 'INFLUENCER' ELSE 'RETAILER' END ELSE @fallback_type END AS type,
 	COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.owner_name'), ''), NULLIF(c.name, '')) AS owner_name,
 	COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.shop_name'), ''), NULLIF(c.name, '')) AS shop_name,
 	COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.mobile_number'), ''), NULLIF(c.mobile, '')) AS mobile_number,
@@ -1361,7 +1361,7 @@ OFFSET {offset} ROWS FETCH NEXT {perPage} ROWS ONLY", cancellationToken, paramet
         var (where, parameters) = await CustomerSecondaryWhere(fallbackType, cancellationToken, id);
         return (await QueryRows($@"SELECT DISTINCT c.id,
 c.id AS customer_id,
-@fallback_type AS type,
+CASE WHEN @fallback_type = 'LOYALTY' THEN CASE WHEN c.customertype = 3 THEN 'INFLUENCER' ELSE 'RETAILER' END ELSE @fallback_type END AS type,
 c.custom_fields,
 	COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.owner_name'), ''), NULLIF(c.name, '')) AS owner_name,
 	COALESCE(NULLIF(JSON_VALUE(c.custom_fields, '$.shop_name'), ''), NULLIF(c.name, '')) AS shop_name,
@@ -1482,6 +1482,16 @@ WHERE {where}", cancellationToken, parameters.ToArray())).FirstOrDefault();
         {
             where.Add(RetailerTypeSql);
         }
+        else if (string.Equals(type, "LOYALTY", StringComparison.OrdinalIgnoreCase))
+        {
+            // Everyone in the loyalty programme - retailers and influencers - for the SFA
+            // Loyalty > KYC tab. RETAILER keeps meaning retailers only everywhere else.
+            where.Add(LoyaltyMemberTypeSql);
+            // The app's Retailer | Influencer tab narrows it to one of the two.
+            var influencerTab = Application.Common.LoyaltyAudience.IsInfluencer(Request.Query["audience"].ToString());
+            if (influencerTab == true) where.Add("c.customertype = 3");
+            else if (influencerTab == false) where.Add(RetailerTypeSql);
+        }
         else
         {
             where.Add("(ctype.customertype_name LIKE @type_search OR ctype.type_name LIKE @type_search)");
@@ -1567,6 +1577,9 @@ WHERE {where}", cancellationToken, parameters.ToArray())).FirstOrDefault();
     /// <summary>What makes a customer a retailer here (needs <c>ctype</c> joined). Shared with
     /// <see cref="Api.Services.SfaRetailerScope"/> so the KYC tab opens exactly what it lists.</summary>
     internal const string RetailerTypeSql = "(ctype.customertype_name LIKE '%Retailer%' OR ctype.type_name LIKE '%Retailer%' OR ((c.customertype IS NULL OR c.customertype NOT IN (1,3)) AND COALESCE(ctype.customertype_name, '') NOT LIKE '%Distributor%' AND COALESCE(ctype.type_name, '') NOT LIKE '%Distributor%'))";
+
+    /// <summary>Retailers and influencers (customer type 3) - the loyalty programme's members.</summary>
+    internal const string LoyaltyMemberTypeSql = "(" + RetailerTypeSql + " OR c.customertype = 3)";
 
     internal static string AssignedCustomerPredicate(IEnumerable<ulong> userIds)
     {

@@ -773,7 +773,8 @@ WHERE c.deleted_at IS NULL AND u.designation_id IN ({placeholders})", designatio
     public async Task<CustomerDto?> SetRetailerApprovalStatusAsync(ulong id, string status, string? remark, ulong actorUserId, CancellationToken cancellationToken)
     {
         var customer = await _dbContext.Customers.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, cancellationToken);
-        if (customer is null || !IsRetailerCustomer(customer)) return null;
+        // Retailers and influencers both go through approval (both sign up in the loyalty app).
+        if (customer is null || (!IsRetailerCustomer(customer) && customer.CustomerType != 3)) return null;
 
         // A retailer is reviewed by a reporting manager above it, not by the person who
         // created it or the one it is assigned to - both see it in their reporting-wise

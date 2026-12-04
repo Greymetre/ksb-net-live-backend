@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Api.Services;
 using Domain.Services;
+using Application.Common;
 
 namespace Api.Controllers;
 
@@ -23,6 +24,9 @@ namespace Api.Controllers;
 public sealed class DashboardController : ControllerBase
 {
     private const ulong RetailerCustomerType = 2;
+    // Influencers are mapped to a dealer the same way retailers are, and earn under the
+    // dealer's Influencer schemes - so they belong to the dealer's customers too.
+    private const ulong InfluencerCustomerType = 3;
     private readonly AppDbContext _db;
     private readonly INewInvoiceRepository _invoices;
     private readonly SchemeAudienceService _audiences;
@@ -36,7 +40,9 @@ public sealed class DashboardController : ControllerBase
 
     [RequirePermission("dashboard.view")]
     [HttpGet("dealer")]
-    public async Task<IActionResult> Dealer(CancellationToken ct)
+    /// <param name="audience">Retailer | Influencer tab (default Retailer). The member card, the
+    /// invoices, points and scheme strip follow the tab; orders stay retailer-only.</param>
+    public async Task<IActionResult> Dealer([FromQuery] string? audience, CancellationToken ct)
     {
         var dealerCustomerId = await _db.Users.AsNoTracking()
             .Where(x => x.Id == CurrentUserId())
@@ -56,7 +62,12 @@ public sealed class DashboardController : ControllerBase
             return Ok(new { status = "success", is_dealer = false });
         }
 
-        var retailers = await AssignedRetailers(dealer.Id).ToListAsync(ct);
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience) == true;
+        var tabAudience = influencerTab ? "influencer" : "retailer";
+        var assigned = await AssignedRetailers(dealer.Id).ToListAsync(ct);
+        // Orders are retailer business only; the loyalty blocks count the tab's members.
+        var retailers = assigned.Where(x => x.CustomerType == RetailerCustomerType).ToList();
+        var members = assigned.Where(x => x.CustomerType == (influencerTab ? InfluencerCustomerType : RetailerCustomerType)).ToList();
         var retailerIds = retailers.Select(x => x.Id).ToArray();
 
         // Read through the invoice repository so scheme points and stage amounts match
@@ -64,6 +75,7 @@ public sealed class DashboardController : ControllerBase
         var invoiceRows = (await _invoices.GetInvoicesAsync(new NewInvoiceFilterDto
         {
             DistributorCustomerId = dealer.Id,
+            Audience = tabAudience,
             Unpaged = true
         }, null, ct)).Items;
         var invoices = invoiceRows.GroupBy(x => x.Id).Select(x => x.First()).ToList();
@@ -100,11 +112,12 @@ public sealed class DashboardController : ControllerBase
         var candidates = await _db.LoyaltySchemes.AsNoTracking()
             .Where(x => x.DeletedAt == null && x.Active == "Y"
                 && (x.Status == "Published" || x.Status == "Live")
-                && (x.SchemeType == "Invoice" || x.SchemeType == "Quantity"))
+                && (x.SchemeType == "Invoice" || x.SchemeType == "Quantity")
+                && (influencerTab ? x.CustomerType == LoyaltyAudience.InfluencerSchemeType : x.CustomerType != LoyaltyAudience.InfluencerSchemeType))
             .OrderBy(x => x.EndDate)
             .ToListAsync(ct);
 
-        var audiences = await _audiences.ForDealerAsync(dealer, retailers, ct);
+        var audiences = await _audiences.ForDealerAsync(dealer, assigned, ct);
         var schemeRows = candidates
             .Where(scheme => audiences.Any(audience =>
                 SchemeEligibility.Matches(scheme, MatchDate(scheme, todayOnly), audience)))
@@ -136,7 +149,7 @@ public sealed class DashboardController : ControllerBase
             .ThenBy(x => x.days_remaining)
             .ToList();
 
-        var pendingKyc = retailers.Count(x => !string.Equals(KycStatus(x), "approved", StringComparison.OrdinalIgnoreCase));
+        var pendingKyc = members.Count(x => !string.Equals(KycStatus(x), "approved", StringComparison.OrdinalIgnoreCase));
 
         return Ok(new
         {
@@ -150,12 +163,19 @@ public sealed class DashboardController : ControllerBase
                 mobile = dealer.Mobile,
                 city = CustomFieldValue(dealer, "billing_city_name") ?? CustomFieldValue(dealer, "city_name")
             },
+            audience = tabAudience,
             retailers = new
             {
                 total = retailers.Count,
                 active = activeRetailerIds.Count,
-                pending_kyc = pendingKyc,
                 added_this_month = retailers.Count(x => x.CreatedAt >= monthStart)
+            },
+            // The tab's loyalty members: retailers or influencers assigned to this dealer.
+            members = new
+            {
+                total = members.Count,
+                pending_kyc = pendingKyc,
+                added_this_month = members.Count(x => x.CreatedAt >= monthStart)
             },
             invoices = new
             {
@@ -313,7 +333,7 @@ public sealed class DashboardController : ControllerBase
                 SELECT *
                 FROM customers
                 WHERE active = 'Y'
-                  AND customertype = {RetailerCustomerType}
+                  AND customertype IN ({RetailerCustomerType}, {InfluencerCustomerType})
                   AND ISJSON(custom_fields) = 1
                   AND (
                        JSON_VALUE(custom_fields, '$.distributor_name') = {value}

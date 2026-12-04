@@ -52,8 +52,8 @@ public sealed class RedemptionsController : ControllerBase
     }
 
     [HttpGet("customers")]
-    public async Task<IActionResult> GetCustomers([FromQuery] string? search, CancellationToken cancellationToken) =>
-        Ok(await _service.GetCustomerOptionsAsync(search, CurrentUserId(), cancellationToken));
+    public async Task<IActionResult> GetCustomers([FromQuery] string? search, [FromQuery] string? audience, CancellationToken cancellationToken) =>
+        Ok(await _service.GetCustomerOptionsAsync(search, CurrentUserId(), cancellationToken, audience));
 
     [HttpPost]
     public async Task<IActionResult> CreateRedemption([FromBody] RedemptionCreateRequestDto request, CancellationToken cancellationToken)

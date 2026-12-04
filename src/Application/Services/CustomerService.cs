@@ -281,14 +281,17 @@ public sealed class CustomerService : ICustomerService
 
         filter.Unpaged = true;
         var rows = (await _repository.GetCustomersAsync(filter, cancellationToken)).Items;
-        if (filter.CustomerType == 2)
+        // Influencers are loyalty members like retailers, so they get the same sheet - KYC
+        // states and the Last Scheme column - with the id column named for them.
+        if (filter.CustomerType is 2 or 3)
         {
+            var isInfluencer = filter.CustomerType == 3;
             var retailerIds = rows.Select(x => x.Id).ToArray();
             var kyc = await _repository.GetKycExportStatesAsync(retailerIds, cancellationToken);
             var lastScheme = await _repository.GetLastInvoiceSchemeNamesAsync(retailerIds, cancellationToken);
             return CreateWorkbook(
-                "customers-retailer.xlsx",
-                RetailerExportDefinition.Select(x => x.Heading).ToArray(),
+                isInfluencer ? "customers-influencer.xlsx" : "customers-retailer.xlsx",
+                RetailerExportDefinition.Select(x => isInfluencer && x.Key == "id" ? "Influencer ID" : x.Heading).ToArray(),
                 rows.Select(customer => RetailerExportDefinition
                     .Select(column => column.Key == LastSchemeColumn
                         ? lastScheme.GetValueOrDefault(customer.Id)
@@ -409,7 +412,7 @@ public sealed class CustomerService : ICustomerService
             // for - a retailer row with no status column became "PENDING". The merge below
             // only skips blanks, so that invented default was non-blank and overwrote the
             // stored status: importing an approved retailer sent it back to pending.
-            if ((row.ULong("id") ?? row.ULong("retailer_id")) is { } id)
+            if ((row.ULong("id") ?? row.ULong("retailer_id") ?? row.ULong("influencer_id")) is { } id)
             {
                 var existing = await _repository.GetCustomerAsync(id, actorUserId, cancellationToken)
                     ?? throw NotFound($"Customer ID {id} was not found.");
@@ -508,7 +511,7 @@ public sealed class CustomerService : ICustomerService
                 request.CustomerCode = null;
             }
 
-            if (request.CustomerType == 2)
+            if (request.CustomerType is 2 or 3) // retailers and influencers both go through approval
             {
                 var approvalStatus = ReadField(request.CustomFields, "status");
                 if (string.IsNullOrWhiteSpace(approvalStatus) || approvalStatus.Trim() == "-")

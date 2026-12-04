@@ -10,7 +10,7 @@ public interface INewInvoiceRepository
     Task<NewInvoiceSummaryDto> GetInvoiceSummaryAsync(NewInvoiceFilterDto filter, ulong? actorUserId, CancellationToken cancellationToken);
     Task<NewInvoiceDto?> GetInvoiceAsync(ulong id, ulong? actorUserId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<RetailerOptionDto>> GetRetailerOptionsAsync(string? search, ulong? actorUserId, CancellationToken cancellationToken);
-    Task<Application.Common.PagedResult<RetailerOptionDto>> GetRetailerOptionPageAsync(string? search, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken);
+    Task<Application.Common.PagedResult<RetailerOptionDto>> GetRetailerOptionPageAsync(string? search, ulong? actorUserId, int page, int pageSize, CancellationToken cancellationToken, string? audience = null);
     Task<IReadOnlyCollection<DealerOptionDto>> GetDealerOptionsAsync(ulong? actorUserId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<DealerOptionDto>> GetAssignedUserOptionsAsync(ulong? actorUserId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<RetailerDealerOptionDto>> GetRetailerDealerOptionsAsync(ulong customerId, CancellationToken cancellationToken);
@@ -36,7 +36,7 @@ public interface INewInvoiceRepository
     Task<IReadOnlyDictionary<ulong, decimal>> GetCumulativeQuantitiesAsync(ulong schemeId, ulong customerId, DateTime periodStart, DateTime periodEnd, ulong? exceptInvoiceId, CancellationToken cancellationToken);
     Task<IReadOnlyCollection<InvoiceItemDto>> GetInvoiceItemsAsync(ulong invoiceId, CancellationToken cancellationToken);
     Task SaveInvoiceItemsAsync(ulong invoiceId, IReadOnlyList<InvoiceItemInput> items, CancellationToken cancellationToken);
-    Task<IReadOnlyCollection<InvoiceSchemeOptionDto>> GetInvoiceSchemeFilterOptionsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<InvoiceSchemeOptionDto>> GetInvoiceSchemeFilterOptionsAsync(CancellationToken cancellationToken, string? audience = null);
     Task<bool> InvoiceNumberExistsAsync(string invoiceNumber, ulong secondaryCustomerId, ulong? dealerCustomerId, ulong? exceptId, CancellationToken cancellationToken);
     Task<NewInvoiceDto> CreateInvoiceAsync(NewInvoice invoice, CancellationToken cancellationToken);
     /// <summary>Adds files to an invoice and removes the ones the caller took away.

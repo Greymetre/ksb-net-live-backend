@@ -24,7 +24,9 @@ public sealed class SfaRetailerScope
         _hrRepository = hrRepository;
     }
 
-    public async Task<bool> CanAccessAsync(ulong userId, ulong retailerId, CancellationToken cancellationToken)
+    /// <param name="requireActive">KYC works on active customers only; loyalty history may be
+    /// read for an inactive one too.</param>
+    public async Task<bool> CanAccessAsync(ulong userId, ulong retailerId, CancellationToken cancellationToken, bool requireActive = true)
     {
         var roleNames = await _db.ModelHasRoles.AsNoTracking()
             .Where(x => x.ModelId == userId)
@@ -49,8 +51,8 @@ FROM customers c
 LEFT JOIN customer_types ctype ON ctype.id = c.customertype AND ctype.deleted_at IS NULL
 WHERE c.id = {{0}}
 AND c.deleted_at IS NULL
-AND c.active = 'Y'
-AND {FieldKonnectCustomerRestController.RetailerTypeSql}
+{(requireActive ? "AND c.active = 'Y'" : "")}
+AND {FieldKonnectCustomerRestController.LoyaltyMemberTypeSql}
 AND {scope}", retailerId).FirstAsync(cancellationToken);
         return count > 0;
     }

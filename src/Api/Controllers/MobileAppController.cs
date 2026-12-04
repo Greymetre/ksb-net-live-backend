@@ -1,3 +1,4 @@
+using Application.Common;
 using System.IdentityModel.Tokens.Jwt;
 using System.Globalization;
 using System.Security.Claims;
@@ -638,19 +639,22 @@ public sealed class MobileAppController : ControllerBase
 
     [Authorize]
     [HttpGet("dealer/dashboard")]
-    public async Task<IActionResult> DealerDashboard(CancellationToken cancellationToken)
+    public async Task<IActionResult> DealerDashboard([FromQuery] string? audience, CancellationToken cancellationToken)
     {
         var dealer = await CurrentCustomer(cancellationToken);
         if (dealer is null) return Unauthorized(new { status = "error", message = "Unauthenticated." });
         if (dealer.CustomerType != DealerType)
             return StatusCode(StatusCodes.Status403Forbidden, new { status = "error", message = "Dealer dashboard is available only for dealer/distributor accounts." });
 
-        var assignedRetailers = await DealerAssignedRetailers(dealer.Id).ToListAsync(cancellationToken);
+        // Retailer | Influencer tab: members by customer type, invoices by scheme type.
+        // No audience (an older app build) keeps both together.
+        var assignedRetailers = OfAudience(await DealerAssignedRetailers(dealer.Id).ToListAsync(cancellationToken), audience);
         var assignedRetailerIds = assignedRetailers.Select(x => x.Id).ToHashSet();
 
         var invoices = (await _invoiceRepository.GetInvoicesAsync(new NewInvoiceFilterDto
         {
             DistributorCustomerId = dealer.Id,
+            Audience = audience,
             Unpaged = true
         }, null, cancellationToken)).Items;
 
@@ -702,8 +706,9 @@ public sealed class MobileAppController : ControllerBase
 
     [Authorize]
     [HttpGet("dealer/schemes")]
-    public async Task<IActionResult> DealerSchemes(CancellationToken cancellationToken)
+    public async Task<IActionResult> DealerSchemes([FromQuery] string? audience, CancellationToken cancellationToken)
     {
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience);
         var dealer = await CurrentDealer(cancellationToken);
         if (dealer.Result is not null) return dealer.Result;
 
@@ -714,7 +719,10 @@ public sealed class MobileAppController : ControllerBase
             .Where(x => x.DeletedAt == null
                 && x.Active == "Y"
                 && (x.Status == "Published" || x.Status == "Live")
-                && (x.SchemeType == "Invoice" || x.SchemeType == "Quantity"))
+                && (x.SchemeType == "Invoice" || x.SchemeType == "Quantity")
+                && (influencerTab == null || (influencerTab == true
+                    ? x.CustomerType == LoyaltyAudience.InfluencerSchemeType
+                    : x.CustomerType != LoyaltyAudience.InfluencerSchemeType)))
             .ToListAsync(cancellationToken);
         if (schemes.Count == 0) return Ok(new { status = "success", data = Array.Empty<object>() });
 
@@ -896,17 +904,19 @@ public sealed class MobileAppController : ControllerBase
         [FromQuery(Name = "include_metrics")] bool? includeMetrics,
         [FromQuery] string? kyc,
         [FromQuery] bool? active,
+        [FromQuery] string? audience,
         CancellationToken cancellationToken)
     {
         var dealer = await CurrentDealer(cancellationToken);
         if (dealer.Result is not null) return dealer.Result;
 
+        // audience=retailer|influencer narrows to that customer type; none = both.
         // Customer-to-distributor assignments are stored in the legacy JSON
         // column. Materialize that expensive scope once, then perform search,
         // sorting and pagination in memory. Previously this endpoint executed
         // the same JSON LIKE scan four or five times per request.
-        var assignedRetailers = await DealerAssignedRetailers(dealer.Customer!.Id)
-            .ToListAsync(cancellationToken);
+        var assignedRetailers = OfAudience(await DealerAssignedRetailers(dealer.Customer!.Id)
+            .ToListAsync(cancellationToken), audience);
 
         // The dashboard's retailer tiles count only retailers who have raised an invoice
         // with this dealer. Opening the list from one of those tiles passes active=true so
@@ -998,6 +1008,7 @@ public sealed class MobileAppController : ControllerBase
                     id = x.Id,
                     code = x.CustomerCode,
                     name = DisplayName(x),
+                    customer_type = x.CustomerType == InfluencerType ? "influencer" : "retailer",
                     owner_name = FirstField(fields, "owner_name", "contact_person", "proprietor_name") ?? x.Name,
                     shop_name = FirstField(fields, "shop_name", "firm_name") ?? x.Name,
                     mobile = x.Mobile ?? x.ContactNumber ?? FirstField(fields, "mobile_number", "mobile_numbers"),
@@ -1030,7 +1041,7 @@ public sealed class MobileAppController : ControllerBase
 
     [Authorize]
     [HttpGet("dealer/invoices")]
-    public async Task<IActionResult> DealerInvoices([FromQuery] MobileInvoiceFilter filter, CancellationToken cancellationToken)
+    public async Task<IActionResult> DealerInvoices([FromQuery] MobileInvoiceFilter filter, [FromQuery] string? audience, CancellationToken cancellationToken)
     {
         var dealer = await CurrentDealer(cancellationToken);
         if (dealer.Result is not null) return dealer.Result;
@@ -1038,6 +1049,7 @@ public sealed class MobileAppController : ControllerBase
         var invoices = (await _invoiceRepository.GetInvoicesAsync(new NewInvoiceFilterDto
         {
             DistributorCustomerId = dealer.Customer!.Id,
+            Audience = audience,
             Search = filter.Search,
             FromDate = fromDate,
             ToDate = toDate,
@@ -1080,7 +1092,7 @@ public sealed class MobileAppController : ControllerBase
         var dealer = await CurrentDealer(cancellationToken);
         if (dealer.Result is not null) return dealer.Result;
         if (!await DealerAssignedRetailers(dealer.Customer!.Id).AnyAsync(x => x.Id == retailerId, cancellationToken))
-            return NotFound(new { status = "error", message = "Assigned retailer not found." });
+            return NotFound(new { status = "error", message = "Assigned customer not found." });
         IReadOnlyCollection<InvoiceSchemeOptionDto> schemes = !invoiceDate.HasValue
             ? Array.Empty<InvoiceSchemeOptionDto>()
             : await _invoiceRepository.GetEligibleSchemeOptionsAsync(retailerId, invoiceDate.Value, cancellationToken);
@@ -1146,7 +1158,7 @@ public sealed class MobileAppController : ControllerBase
         var dealer = await CurrentDealer(cancellationToken);
         if (dealer.Result is not null) return dealer.Result;
         var retailer = await DealerAssignedRetailers(dealer.Customer!.Id).FirstOrDefaultAsync(x => x.Id == form.RetailerId, cancellationToken);
-        if (retailer is null) return UnprocessableEntity(new { status = "error", message = "Only a retailer assigned to this dealer can be selected." });
+        if (retailer is null) return UnprocessableEntity(new { status = "error", message = "Only a retailer or influencer assigned to this dealer can be selected." });
         var files = DealerIncomingFiles(form);
         if (files.Count == 0)
             return UnprocessableEntity(new { status = "error", message = "Invoice attachment is required." });
@@ -1208,7 +1220,7 @@ public sealed class MobileAppController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { status = "error", message = "Only a pending or held invoice can be edited." });
 
         var retailer = await DealerAssignedRetailers(dealer.Customer.Id).FirstOrDefaultAsync(x => x.Id == form.RetailerId, cancellationToken);
-        if (retailer is null) return UnprocessableEntity(new { status = "error", message = "Only a retailer assigned to this dealer can be selected." });
+        if (retailer is null) return UnprocessableEntity(new { status = "error", message = "Only a retailer or influencer assigned to this dealer can be selected." });
 
         var files = DealerIncomingFiles(form);
         var saved = files.Count > 0 ? await _attachments.SaveAsync(files, cancellationToken) : [];
@@ -1663,7 +1675,7 @@ public sealed class MobileAppController : ControllerBase
             ? await _dbContext.Customers.FirstOrDefaultAsync(x => x.Id == retailerId, cancellationToken)
             : null;
         if (retailer is null)
-            return (null, NotFound(new { status = "error", message = "Retailer not found for this dealer." }));
+            return (null, NotFound(new { status = "error", message = "Customer not found for this dealer." }));
 
         return (retailer, null);
     }
@@ -1680,7 +1692,7 @@ public sealed class MobileAppController : ControllerBase
             ? await _dbContext.Customers.FirstOrDefaultAsync(x => x.Id == retailerId, cancellationToken)
             : null;
         if (retailer is null)
-            return (null, NotFound(new { status = "error", message = "Retailer not found." }));
+            return (null, NotFound(new { status = "error", message = "Customer not found." }));
 
         return (retailer, null);
     }
@@ -1690,6 +1702,17 @@ public sealed class MobileAppController : ControllerBase
             .Where(x => x.CustomerId == dealerCustomerId && x.DeletedAt == null)
             .Select(x => (ulong?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>The dealer's retailers AND influencers (both are mapped through distributor_name /
+    /// agri_distributor and both earn loyalty under the dealer), so the dealer's lists, KYC,
+    /// invoice create / edit / detail and scheme audience include influencers too.</summary>
+    /// <summary>Retailer tab = retailers, Influencer tab = influencers, no tab = both.</summary>
+    private static List<Customer> OfAudience(List<Customer> members, string? audience) => LoyaltyAudience.IsInfluencer(audience) switch
+    {
+        true => members.Where(x => x.CustomerType == InfluencerType).ToList(),
+        false => members.Where(x => x.CustomerType == RetailerType).ToList(),
+        _ => members
+    };
 
     private IQueryable<Customer> DealerAssignedRetailers(ulong dealerId)
     {
@@ -1705,7 +1728,7 @@ public sealed class MobileAppController : ControllerBase
                 SELECT *
                 FROM customers
                 WHERE active = 'Y'
-                  AND customertype = {RetailerType}
+                  AND customertype IN ({RetailerType}, {InfluencerType})
                   AND ISJSON(custom_fields) = 1
                   AND (
                        JSON_VALUE(custom_fields, '$.distributor_name') = {dealerValue}
@@ -2582,6 +2605,8 @@ VALUES ('Y', {0}, {1}, {2}, {3}, {4}, {5}, {6}, SYSUTCDATETIME(), SYSUTCDATETIME
         return new
         {
             customer_id = customer.Id,
+            // The app words the screen for an influencer (workplace photo, not shop photo).
+            customer_type = customer.CustomerType == InfluencerType ? "influencer" : "retailer",
             summary = KycState(fields),
             bank_account = BankAccount(fields),
             documents,

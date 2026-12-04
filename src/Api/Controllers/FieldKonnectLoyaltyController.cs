@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Globalization;
 using Api.Extensions;
 using System.Text.Json;
@@ -26,9 +27,11 @@ public sealed class FieldKonnectLoyaltyController : ControllerBase
     private const ulong InfluencerCustomerType = 3;
     private readonly AppDbContext _db;
     private readonly INewInvoiceRepository _invoices;
+    private readonly Api.Services.SfaRetailerScope _scope;
 
-    public FieldKonnectLoyaltyController(AppDbContext db, INewInvoiceRepository invoices)
+    public FieldKonnectLoyaltyController(AppDbContext db, INewInvoiceRepository invoices, Api.Services.SfaRetailerScope scope)
     {
+        _scope = scope;
         _db = db;
         _invoices = invoices;
     }
@@ -38,7 +41,7 @@ public sealed class FieldKonnectLoyaltyController : ControllerBase
     public async Task<IActionResult> RetailerLoyalty([FromQuery(Name = "retailer_id")] ulong retailerId, CancellationToken ct)
     {
         var retailer = await FindRetailerAsync(retailerId, ct);
-        if (retailer is null) return NotFound(new { status = "error", message = "Retailer not found." });
+        if (retailer is null) return NotFound(new { status = "error", message = "Customer not found." });
 
         var invoices = await RetailerInvoicesAsync(retailerId, null, ct);
         var bySchemeId = invoices.Where(x => x.SchemeId.HasValue).GroupBy(x => x.SchemeId!.Value).ToDictionary(x => x.Key, x => x.ToList());
@@ -129,7 +132,7 @@ public sealed class FieldKonnectLoyaltyController : ControllerBase
         CancellationToken ct)
     {
         var retailer = await FindRetailerAsync(retailerId, ct);
-        if (retailer is null) return NotFound(new { status = "error", message = "Retailer not found." });
+        if (retailer is null) return NotFound(new { status = "error", message = "Customer not found." });
 
         var scheme = await _db.LoyaltySchemes.AsNoTracking().Include(x => x.Slabs)
             .FirstOrDefaultAsync(x => x.Id == schemeId && x.DeletedAt == null, ct);
@@ -268,11 +271,21 @@ public sealed class FieldKonnectLoyaltyController : ControllerBase
         return result.Items.GroupBy(x => x.Id).Select(x => x.First()).ToList();
     }
 
-    private async Task<Customer?> FindRetailerAsync(ulong retailerId, CancellationToken ct) =>
-        await _db.Customers.AsNoTracking().FirstOrDefaultAsync(
+    /// <summary>The retailer / influencer - but only one the caller may see. A field user gets the
+    /// customers in their reporting scope (admins all), the same check the SFA KYC uses; a customer
+    /// login gets only itself. Anything else reads as not found, so ids cannot be probed.</summary>
+    private async Task<Customer?> FindRetailerAsync(ulong retailerId, CancellationToken ct)
+    {
+        if (!ulong.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var callerId)) return null;
+        var isCustomerLogin = string.Equals(User.FindFirstValue("provider"), "customers", StringComparison.OrdinalIgnoreCase);
+        if (isCustomerLogin ? callerId != retailerId : !await _scope.CanAccessAsync(callerId, retailerId, ct, requireActive: false))
+            return null;
+
+        return await _db.Customers.AsNoTracking().FirstOrDefaultAsync(
             x => x.Id == retailerId
                 && x.DeletedAt == null
                 && (x.CustomerType == RetailerCustomerType || x.CustomerType == InfluencerCustomerType), ct);
+    }
 
     private async Task<string?> DealerNameAsync(Customer retailer, CancellationToken ct)
     {

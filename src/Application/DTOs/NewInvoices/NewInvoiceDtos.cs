@@ -198,6 +198,8 @@ public sealed class NewInvoiceSummaryDto
 public sealed class RetailerOptionDto
 {
     public ulong Id { get; set; }
+    /// <summary>"retailer" or "influencer".</summary>
+    public string CustomerType { get; set; } = "retailer";
     public string OwnerName { get; set; } = string.Empty;
     public string ShopName { get; set; } = string.Empty;
     public string MobileNumber { get; set; } = string.Empty;

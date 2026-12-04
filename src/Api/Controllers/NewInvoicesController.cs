@@ -116,12 +116,13 @@ public sealed class NewInvoicesController : ControllerBase
     [HttpGet("retailers")]
     public async Task<IActionResult> GetRetailers(
         [FromQuery] string? search,
+        [FromQuery] string? audience,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 0,
         CancellationToken cancellationToken = default)
     {
         var response = pageSize > 0
-            ? await _newInvoiceService.GetRetailersAsync(search, CurrentUserId(), page, pageSize, cancellationToken)
+            ? await _newInvoiceService.GetRetailersAsync(search, CurrentUserId(), page, pageSize, cancellationToken, audience)
             : await _newInvoiceService.GetRetailersAsync(search, CurrentUserId(), cancellationToken);
         return Ok(response);
     }
@@ -141,9 +142,9 @@ public sealed class NewInvoicesController : ControllerBase
     }
 
     [HttpGet("filter-schemes")]
-    public async Task<IActionResult> GetSchemeFilters(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSchemeFilters([FromQuery] string? audience, CancellationToken cancellationToken)
     {
-        return Ok(await _newInvoiceService.GetSchemeFilterOptionsAsync(cancellationToken));
+        return Ok(await _newInvoiceService.GetSchemeFilterOptionsAsync(cancellationToken, audience));
     }
 
     /// <summary>The products a Quantity Slab scheme covers, for the invoice table's product dropdown.</summary>

@@ -109,8 +109,10 @@ public sealed class RedemptionService : IRedemptionService
             }));
     }
 
-    public async Task<LaravelApiResponse> GetCustomerOptionsAsync(string? search, ulong? actorUserId, CancellationToken cancellationToken)
+    public async Task<LaravelApiResponse> GetCustomerOptionsAsync(string? search, ulong? actorUserId, CancellationToken cancellationToken, string? audience = null)
     {
+        // Retailer tab lists retailers, Influencer tab influencers; no tab = both.
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience);
         // The dropdown searches server-side, so a search returns only its matches and the cap is
         // rarely hit; it just bounds the unsearched first view. Invoices are then loaded only for
         // the customers actually shown, not the whole table.
@@ -124,7 +126,7 @@ public sealed class RedemptionService : IRedemptionService
             Search = search,
             Unpaged = true
         }, cancellationToken)).Items
-            .Where(customer => customer.CustomerType is 2 or 3)
+            .Where(customer => influencerTab switch { true => customer.CustomerType == 3, false => customer.CustomerType == 2, _ => customer.CustomerType is 2 or 3 })
             .Take(100)
             .ToList();
 

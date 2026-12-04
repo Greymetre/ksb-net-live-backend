@@ -142,11 +142,16 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         ulong? actorUserId,
         int page,
         int pageSize,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? audience = null)
     {
         var distributorCustomerId = await GetDistributorCustomerIdAsync(actorUserId, cancellationToken);
+        // audience=retailer|influencer gives that list only; none = both (older app builds).
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience);
         var query = _dbContext.Customers.AsNoTracking()
-            .Where(x => x.Active == "Y" && (x.CustomerType == RetailerCustomerType || x.CustomerType == InfluencerCustomerType));
+            .Where(x => x.Active == "Y" && (influencerTab == true ? x.CustomerType == InfluencerCustomerType
+                : influencerTab == false ? x.CustomerType == RetailerCustomerType
+                : x.CustomerType == RetailerCustomerType || x.CustomerType == InfluencerCustomerType));
         query = ApplyDistributorRetailerScope(query, distributorCustomerId);
         query = await ApplyRetailerReportingScopeAsync(query, actorUserId, distributorCustomerId, cancellationToken);
 
@@ -191,6 +196,7 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         var items = retailers.Select(customer => new RetailerOptionDto
         {
             Id = customer.Id,
+            CustomerType = customer.CustomerType == InfluencerCustomerType ? "influencer" : "retailer",
             OwnerName = OwnerName(customer),
             ShopName = ShopName(customer),
             MobileNumber = MobileNumber(customer),
@@ -770,10 +776,15 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
             .Select(part => ulong.TryParse(part, out var id) ? id : 0)
             .Where(id => id > 0).Distinct().ToList();
 
-    public async Task<IReadOnlyCollection<InvoiceSchemeOptionDto>> GetInvoiceSchemeFilterOptionsAsync(CancellationToken cancellationToken) =>
-        await _dbContext.LoyaltySchemes.AsNoTracking()
+    /// <param name="audience">Retailer / Influencer tab: only that tab's schemes (see LoyaltyAudience).</param>
+    public async Task<IReadOnlyCollection<InvoiceSchemeOptionDto>> GetInvoiceSchemeFilterOptionsAsync(CancellationToken cancellationToken, string? audience = null)
+    {
+        var influencerTab = LoyaltyAudience.IsInfluencer(audience);
+        return await _dbContext.LoyaltySchemes.AsNoTracking()
             .Where(scheme => scheme.DeletedAt == null
                 && _dbContext.NewInvoices.Any(invoice => invoice.LoyaltySchemeId == scheme.Id))
+            .Where(scheme => influencerTab == null
+                || (influencerTab == true ? scheme.CustomerType == LoyaltyAudience.InfluencerSchemeType : scheme.CustomerType != LoyaltyAudience.InfluencerSchemeType))
             .OrderBy(scheme => scheme.SchemeName)
             .Select(scheme => new InvoiceSchemeOptionDto
             {
@@ -784,6 +795,7 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
                 EndDate = scheme.EndDate
             })
             .ToListAsync(cancellationToken);
+    }
 
     /// <summary>Invoice numbers only have to be unique inside one dealer's own series -
     /// two dealers numbering their bills 1, 2, 3 is normal. The dealer is resolved from

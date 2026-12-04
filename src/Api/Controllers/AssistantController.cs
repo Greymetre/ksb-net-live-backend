@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Security.Claims;
 using Application.DTOs.Customers;
 using Application.Interfaces.Repositories;
@@ -45,6 +46,9 @@ public sealed class AssistantController : ControllerBase
     }
 
     public sealed record Chip(string Label, string Send);
+
+    private const ulong RetailerType = 2;
+    private const ulong InfluencerType = 3;
     public sealed record ChatAction(string Type, string Method, string Url, Dictionary<string, string> Params, string FileName, string Route);
     public sealed record ChatReply(string Reply, List<Chip> Chips, ChatAction? Action, Dictionary<string, string>? Context);
 
@@ -56,7 +60,7 @@ public sealed class AssistantController : ControllerBase
     private static readonly ExportSpec[] Exports =
     [
         new("orders", "Orders", ["order"], "order.export", "orders/export", "Orders.xlsx", false, false),
-        new("redemptions", "Redemptions", ["redemption", "redeem"], "redemption.export", "redemptions/export", "Redemptions.xlsx", false, false),
+        new("redemptions", "Redemptions", ["redemption", "redeem"], "redemption.export", "redemptions/export", "Redemptions.xlsx", false, false, ["audience"]),
         new("loyalty_asr", "Loyalty Performance - ASR Wise", ["asr wise", "loyalty asr", "performance asr"], "loyalty_performance_report.export_asr", "reports/loyalty-performance/asr-export", "Loyalty_Performance_ASR_Wise.xlsx", true, true),
         new("loyalty_dealer", "Loyalty Performance - Dealer Wise", ["dealer wise", "loyalty dealer", "performance dealer"], "loyalty_performance_report.export_dealer", "reports/loyalty-performance/dealer-export", "Loyalty_Performance_Dealer_Wise.xlsx", true, true),
         new("loyalty_retailer", "Loyalty Performance - Retailer Wise", ["retailer wise", "loyalty retailer", "performance retailer"], "loyalty_performance_report.export_retailer", "reports/loyalty-performance/retailer-export", "Loyalty_Performance_Retailer_Wise.xlsx", true, true),
@@ -69,10 +73,10 @@ public sealed class AssistantController : ControllerBase
         new("user_targets", "User Targets", ["user target", "target"], "user_target.export", "user-targets/export", "User_Targets.xlsx", false, false, ["financial_year"]),
         new("attendance_summary", "Attendance Summary", ["attendance summary"], "attendance_summary.export", "attendance-summary/export", "Attendance_Summary.xlsx", false, false),
         new("city_assignments", "City Assignments", ["city assignment"], "city_assignment.export", "city-assignments/export", "City_Assignments.xlsx", false, false),
-        new("customers", "Customers", ["customer", "retailer list", "dealer list"], "customer.export", "customers/export", "Customers.xlsx", false, false, ["customer_type"]),
-        new("invoices", "Invoices", ["invoice"], "invoice_transaction.export", "new-invoices/export", "Invoices.xlsx", false, false),
+        new("customers", "Customers", ["customer", "retailer list", "dealer list", "influencer list"], "customer.export", "customers/export", "Customers.xlsx", false, false, ["customer_type"]),
+        new("invoices", "Invoices", ["invoice"], "invoice_transaction.export", "new-invoices/export", "Invoices.xlsx", false, false, ["audience"]),
         new("users", "Users", ["user", "employee list", "staff list"], "user.export", "users/export", "Users.xlsx", false, false),
-        new("schemes", "Loyalty Schemes", ["scheme"], "scheme.export", "loyalty-schemes/export", "Loyalty_Schemes.xlsx", false, false),
+        new("schemes", "Loyalty Schemes", ["scheme"], "scheme.export", "loyalty-schemes/export", "Loyalty_Schemes.xlsx", false, false, ["audience"]),
         new("attendance", "Attendance", ["attendance"], "attendance.export", "attendances/export", "Attendance.xlsx", false, false),
         new("holidays", "Holidays", ["holiday"], "holiday.export", "holidays/export", "Holidays.xlsx", false, false),
         new("leaves", "Leaves", ["leave"], "leave.export", "leaves/export", "Leaves.xlsx", false, false),
@@ -440,6 +444,33 @@ public sealed class AssistantController : ControllerBase
             "Invoices ({0}) in your view: {1} invoice(s) worth ₹{2}.",
             "Invoices ({0}) in your view: {1} invoice(s) worth ₹{2}.",
         ],
+        ["top_points_inf"] =
+        [
+            "Top influencer by redeemed points ({0}): {1} — {2} points.",
+            "सबसे ज़्यादा points redeem करने वाला इन्फ्लुएंसर ({0}): {1} — {2} points।",
+            "Sabse zyada points redeem karne wala influencer ({0}): {1} — {2} points.",
+            "સૌથી વધુ points redeem કરનાર ઇન્ફ્લુએન્સર ({0}): {1} — {2} points.",
+            "அதிக points redeem செய்த இன்ஃப்ளூயன்சர் ({0}): {1} — {2} points.",
+            "ಅತಿ ಹೆಚ್ಚು points redeem ಮಾಡಿದ ಇನ್‌ಫ್ಲುಯೆನ್ಸರ್ ({0}): {1} — {2} points.",
+        ],
+        ["kyc_pending_inf"] =
+        [
+            "You've got {0} influencer(s) still pending approval in your view.",
+            "आपकी view में {0} इन्फ्लुएंसर अभी अप्रूवल के लिए पेंडिंग हैं।",
+            "Aapki view mein {0} influencer abhi approval ke liye pending hain.",
+            "તમારી view માં {0} ઇન્ફ્લુએન્સર હજી એપ્રૂવલ માટે બાકી છે.",
+            "உங்கள் பார்வையில் {0} இன்ஃப்ளூயன்சர்கள் இன்னும் அங்கீகாரத்திற்கு நிலுவையில் உள்ளனர்.",
+            "ನಿಮ್ಮ ವೀಕ್ಷಣೆಯಲ್ಲಿ {0} ಇನ್‌ಫ್ಲುಯೆನ್ಸರ್‌ಗಳು ಇನ್ನೂ ಅನುಮೋದನೆಗೆ ಬಾಕಿ ಇದ್ದಾರೆ.",
+        ],
+        ["influencers_approved"] =
+        [
+            "Right now {0} influencer(s) are approved in your view.",
+            "अभी आपकी view में {0} इन्फ्लुएंसर अप्रूव्ड हैं।",
+            "Abhi aapki view mein {0} influencer approved hain.",
+            "અત્યારે તમારી view માં {0} ઇન્ફ્લુએન્સર એપ્રૂવ્ડ છે.",
+            "தற்போது உங்கள் பார்வையில் {0} இன்ஃப்ளூயன்சர்கள் அங்கீகரிக்கப்பட்டுள்ளனர்.",
+            "ಸದ್ಯ ನಿಮ್ಮ ವೀಕ್ಷಣೆಯಲ್ಲಿ {0} ಇನ್‌ಫ್ಲುಯೆನ್ಸರ್‌ಗಳು ಅನುಮೋದಿತವಾಗಿವೆ.",
+        ],
         ["top_invoice"] =
         [
             "Top {0} by invoice value ({1}): {2} — ₹{3}.",
@@ -520,7 +551,7 @@ public sealed class AssistantController : ControllerBase
             // Needs a filter (e.g. customers -> customer type, user targets -> financial year):
             // ask for it in chat, then export.
             if ((export.AskFilters ?? []).Length > 0)
-                return Ok(StartExportWizard(export));
+                return Ok(StartExportWizard(export, text));
             // A plain listing export: the endpoint already scopes to what this user may see.
             return Ok(new ChatReply(Pf("export_preparing", export.Label), [],
                 new ChatAction("download", "GET", export.Path, new Dictionary<string, string>(), export.FileName, "/" + export.Path.Replace("/export", "")), null));
@@ -561,12 +592,16 @@ public sealed class AssistantController : ControllerBase
             chips.Add(new Chip("Top retailer", "top retailer this month"));
             chips.Add(new Chip("Top employee", "top employee this month"));
         }
-        if (can("invoice_transaction.view")) chips.Add(new Chip("This month's invoices", "this month invoices"));
+        if (can("invoice_transaction.view"))
+        {
+            chips.Add(new Chip("This month's invoices", "this month invoices"));
+            chips.Add(new Chip("Top influencer", "top influencer this month"));
+        }
         if (can("redemption.view")) chips.Add(new Chip("Redemptions this month", "redemptions this month"));
         if (can("attendance.view")) chips.Add(new Chip("Today's attendance", "today attendance"));
         if (can("expense.view")) chips.Add(new Chip("Expenses this month", "expenses this month"));
         if (can("promotional_activity.view")) chips.Add(new Chip("Promotional activities", "promotional activities this month"));
-        if (can("customer.view") || can("customer_kyc.view")) { chips.Add(new Chip("Pending approvals", "pending approval")); chips.Add(new Chip("Approved retailers", "approved retailers")); }
+        if (can("customer.view") || can("customer_kyc.view")) { chips.Add(new Chip("Pending approvals", "pending approval")); chips.Add(new Chip("Approved retailers", "approved retailers")); chips.Add(new Chip("Approved influencers", "approved influencers")); }
         chips.Add(new Chip("What can I export?", "reports"));
         return new ChatReply(P("help"), chips, null, null);
     }
@@ -601,18 +636,25 @@ public sealed class AssistantController : ControllerBase
             }
             // Redeemed = everything not rejected (same rule as the wallet/cards).
             var live = reds.Where(r => r.Status != LoyaltyRedemption.StatusRejected).ToList();
-            if (dim == Dim.Retailer)
+            if (dim is Dim.Retailer or Dim.Influencer)
             {
-                var g = live.GroupBy(r => r.CustomerId).Select(x => new { Cid = x.Key, Pts = x.Sum(y => y.Points) }).OrderByDescending(x => x.Pts).FirstOrDefault();
+                // Retailers and influencers are ranked separately - never one list.
+                var memberType = dim == Dim.Influencer ? InfluencerType : RetailerType;
+                var ids = live.Select(r => r.CustomerId).Distinct().ToList();
+                var ofType = (await _db.Customers.AsNoTracking().Where(c => ids.Contains(c.Id) && c.CustomerType == memberType)
+                    .Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+                var g = live.Where(r => ofType.Contains(r.CustomerId))
+                    .GroupBy(r => r.CustomerId).Select(x => new { Cid = x.Key, Pts = x.Sum(y => y.Points) }).OrderByDescending(x => x.Pts).FirstOrDefault();
                 if (g is null) return Text(Pf("redemptions_total", period, 0, "0"));
                 var name = await _db.Customers.AsNoTracking().Where(c => c.Id == g.Cid).Select(c => c.Name).FirstOrDefaultAsync(ct);
-                return Text(Pf("top_points", period, name ?? "—", g.Pts.ToString("#,##0.##")));
+                return Text(Pf(dim == Dim.Influencer ? "top_points_inf" : "top_points", period, name ?? "—", g.Pts.ToString("#,##0.##")));
             }
             return Text(Pf("redemptions_total", period, live.Count, live.Sum(x => x.Points).ToString("#,##0.##")));
         }
 
         // --- Invoices (period × total/top retailer/dealer/employee × biggest) --------------
-        if (!hasExportVerb && Matches(text, "invoice", "invoices", "इनवॉइस", "इन्वॉइस"))
+        // "top influencer" is about invoices - influencers place no orders.
+        if (!hasExportVerb && (Matches(text, "invoice", "invoices", "इनवॉइस", "इन्वॉइस") || dim == Dim.Influencer))
         {
             if (!can("invoice_transaction.view")) return Denied("invoices");
             var (rs, re, period) = ResolvePeriod(text, todayStart);
@@ -627,8 +669,9 @@ public sealed class AssistantController : ControllerBase
                 return r is null ? Text(Pf("invoices_total", period, 0, "0"))
                     : Text(Pf("top_invoice", "employee", period, r.Name ?? "—", r.Val.ToString("#,##0")));
             }
-            if (dim == Dim.Retailer || dim == Dim.Dealer)
+            if (dim is Dim.Retailer or Dim.Influencer or Dim.Dealer)
             {
+                var memberType = dim == Dim.Influencer ? InfluencerType : RetailerType;
                 var r = dim == Dim.Dealer
                     ? await (from i in baseQ where i.DealerCustomerId.HasValue
                              join c in _db.Customers.AsNoTracking() on i.DealerCustomerId!.Value equals c.Id
@@ -636,11 +679,12 @@ public sealed class AssistantController : ControllerBase
                              orderby g.Sum(x => x.Amount) descending
                              select new { g.Key.Name, Val = g.Sum(x => x.Amount) }).FirstOrDefaultAsync(ct)
                     : await (from i in baseQ join c in _db.Customers.AsNoTracking() on i.SecondaryCustomerId equals c.Id
+                             where c.CustomerType == memberType
                              group i by new { i.SecondaryCustomerId, c.Name } into g
                              orderby g.Sum(x => x.Amount) descending
                              select new { g.Key.Name, Val = g.Sum(x => x.Amount) }).FirstOrDefaultAsync(ct);
                 return r is null ? Text(Pf("invoices_total", period, 0, "0"))
-                    : Text(Pf("top_invoice", dim == Dim.Dealer ? "dealer" : "retailer", period, r.Name ?? "—", r.Val.ToString("#,##0")));
+                    : Text(Pf("top_invoice", dim == Dim.Dealer ? "dealer" : dim == Dim.Influencer ? "influencer" : "retailer", period, r.Name ?? "—", r.Val.ToString("#,##0")));
             }
             if (Matches(text, "biggest", "largest", "sabse badi", "sabse bada", "सबसे बड़ी", "सबसे बड़ा"))
             {
@@ -818,21 +862,28 @@ public sealed class AssistantController : ControllerBase
                 "पेंडिंग", "केवाईसी", "બાકી", "બાકી", "நிலுவை", "ಬಾಕಿ"))
         {
             if (!can("customer.view") && !can("customer_kyc.view")) return Denied("customers");
-            var count = await CountVisibleCustomersByStatusAsync(2, "PENDING", ct);
+            if (dim == Dim.Influencer || Matches(text, "influencer", "इन्फ्लुएंसर"))
+                return Text(Pf("kyc_pending_inf", await CountVisibleCustomersByStatusAsync(InfluencerType, "PENDING", ct)));
+            var count = await CountVisibleCustomersByStatusAsync(RetailerType, "PENDING", ct);
             return Text(Pf("kyc_pending", count));
+        }
+        if (Matches(text, "approved influencer", "kitne influencer", "influencer approved", "इन्फ्लुएंसर"))
+        {
+            if (!can("customer.view")) return Denied("customers");
+            return Text(Pf("influencers_approved", await CountVisibleCustomersByStatusAsync(InfluencerType, "APPROVED", ct)));
         }
         if (Matches(text, "approved retailer", "kitne retailer", "retailer approved", "approved customer", "approved",
                 "अप्रूव", "रिटेलर", "એપ્રૂવ", "રિટેલર", "அங்கீகரி", "ಅನುಮೋದಿತ"))
         {
             if (!can("customer.view")) return Denied("customers");
-            var count = await CountVisibleCustomersByStatusAsync(2, "APPROVED", ct);
+            var count = await CountVisibleCustomersByStatusAsync(RetailerType, "APPROVED", ct);
             return Text(Pf("retailers_approved", count));
         }
 
         return null;
     }
 
-    private enum Dim { None, Retailer, Dealer, Employee }
+    private enum Dim { None, Retailer, Influencer, Dealer, Employee }
 
     /// <summary>The ranking dimension, only when the message actually asks for a "top"/"highest".</summary>
     private static Dim ParseDimension(string text)
@@ -844,6 +895,7 @@ public sealed class AssistantController : ControllerBase
         // "employee/employye/employe", "retailer/retailor/retail"; dealer carries common misspellings.
         if (Matches(text, "dealer", "delaer", "dealar", "dealr", "distributor", "डीलर", "डिस्ट्रीब्यूटर")) return Dim.Dealer;
         if (Matches(text, "employ", "asr", "dsr", "staff", "salesman", "salesmen", "sales man", "sales person", "salesperson", "कर्मचारी", "एम्प्लॉय")) return Dim.Employee;
+        if (Matches(text, "influencer", "influncer", "infulencer", "इन्फ्लुएंसर")) return Dim.Influencer;
         if (Matches(text, "retail", "customer", "रिटेलर", "रीटेलर", "ग्राहक")) return Dim.Retailer;
         return Dim.None; // "top order"/"biggest" with no entity -> biggest-order path
     }
@@ -941,7 +993,7 @@ public sealed class AssistantController : ControllerBase
         if (!ctx.ContainsKey("scheme"))
         {
             var schemes = await _db.LoyaltySchemes.AsNoTracking().Where(x => x.Status == "Published" && x.DeletedAt == null)
-                .Select(x => new { x.Id, x.SchemeName, x.SchemeCode, x.StartDate, x.EndDate }).ToListAsync(ct);
+                .Select(x => new { x.Id, x.SchemeName, x.SchemeCode, x.StartDate, x.EndDate, x.CustomerType }).ToListAsync(ct);
             var picked = schemes.FirstOrDefault(s => text.Contains(s.SchemeName.ToLowerInvariant())
                 || (!string.IsNullOrWhiteSpace(s.SchemeCode) && text.Contains(s.SchemeCode.ToLowerInvariant()))
                 || text.Contains(s.Id.ToString()));
@@ -951,7 +1003,9 @@ public sealed class AssistantController : ControllerBase
             var pars = new Dictionary<string, string> { ["scheme_id"] = picked.Id.ToString(), ["zone_id"] = ctx["zones"] };
             if (export.NeedsDates) { pars["start_date"] = picked.StartDate.ToString("yyyy-MM-dd"); pars["end_date"] = picked.EndDate.ToString("yyyy-MM-dd"); }
             return new ChatReply(Pf("wizard_preparing", export.Label, picked.SchemeName), [],
-                new ChatAction("download", "GET", export.Path, pars, export.FileName, export.Key == "loyalty_wallet" ? "/reports/wallet-report" : "/reports/loyalty-performance"), null);
+                new ChatAction("download", "GET", export.Path, pars,
+                    picked.CustomerType == LoyaltyAudience.InfluencerSchemeType ? export.FileName.Replace("Retailer", "Influencer") : export.FileName,
+                    export.Key == "loyalty_wallet" ? "/reports/wallet-report" : "/reports/loyalty-performance"), null);
         }
 
         return new ChatReply("Done.", Help(can).Chips, null, null);
@@ -965,16 +1019,22 @@ public sealed class AssistantController : ControllerBase
 
     private async Task<List<Chip>> SchemeChipsAsync(CancellationToken ct) =>
         (await _db.LoyaltySchemes.AsNoTracking().Where(x => x.Status == "Published" && x.DeletedAt == null)
-            .OrderByDescending(x => x.StartDate).Select(x => new { x.Id, x.SchemeName, x.SchemeCode }).Take(25).ToListAsync(ct))
-        .Select(x => new Chip(string.IsNullOrWhiteSpace(x.SchemeCode) ? x.SchemeName : $"{x.SchemeName} ({x.SchemeCode})", x.Id.ToString())).ToList();
+            .OrderByDescending(x => x.StartDate).Select(x => new { x.Id, x.SchemeName, x.SchemeCode, x.CustomerType }).Take(25).ToListAsync(ct))
+        .Select(x => new Chip((string.IsNullOrWhiteSpace(x.SchemeCode) ? x.SchemeName : $"{x.SchemeName} ({x.SchemeCode})")
+            + (string.IsNullOrWhiteSpace(x.CustomerType) ? "" : $" · {x.CustomerType}"), x.Id.ToString())).ToList();
 
     // -------------------------------------------------------- Generic export filter wizard ---
     // For exports that need a filter the CRM also makes mandatory (customers -> customer type,
     // user targets -> financial year): ask it in chat with chips, then download. Only a genuine
     // runtime error falls back to opening the export's page (handled on the client via `route`).
-    private ChatReply StartExportWizard(ExportSpec export)
+    private ChatReply StartExportWizard(ExportSpec export, string text)
     {
         var ctx = new Dictionary<string, string> { ["flow"] = "export_wizard", ["export"] = export.Key };
+        // "export influencer invoices" already answers the question - don't ask it again.
+        foreach (var kind in export.AskFilters ?? [])
+        {
+            if (kind is "audience" or "customer_type" && ParseExportFilter(kind, text) is { } given) ctx[ExportFilterParam(kind)] = given;
+        }
         return AskNextExportFilter(export, ctx);
     }
 
@@ -998,8 +1058,11 @@ public sealed class AssistantController : ControllerBase
         if (next is null)
         {
             var pars = (export.AskFilters ?? []).ToDictionary(ExportFilterParam, f => ctx[ExportFilterParam(f)]);
-            return new ChatReply(Pf("export_preparing", export.Label), [],
-                new ChatAction("download", "GET", export.Path, pars, export.FileName, "/" + export.Path.Replace("/export", "")), null);
+            var influencer = pars.GetValueOrDefault("audience") == "influencer" || pars.GetValueOrDefault("customer_type") == "3";
+            var label = influencer ? $"{export.Label} (Influencer)" : pars.ContainsKey("audience") ? $"{export.Label} (Retailer)" : export.Label;
+            var fileName = influencer ? export.FileName.Replace(".xlsx", "_Influencer.xlsx") : export.FileName;
+            return new ChatReply(Pf("export_preparing", label), [],
+                new ChatAction("download", "GET", export.Path, pars, fileName, "/" + export.Path.Replace("/export", "")), null);
         }
         ctx["await"] = next;
         var (question, chips) = ExportFilterQuestion(next);
@@ -1008,14 +1071,19 @@ public sealed class AssistantController : ControllerBase
 
     private static (string Question, List<Chip> Chips) ExportFilterQuestion(string kind) => kind switch
     {
-        "customer_type" => ("which customer type?", [new Chip("Retailer", "retailer"), new Chip("Dealer", "dealer")]),
+        "customer_type" => ("which customer type?", [new Chip("Retailer", "retailer"), new Chip("Influencer", "influencer"), new Chip("Dealer", "dealer")]),
+        "audience" => ("retailer or influencer?", [new Chip("Retailer", "retailer"), new Chip("Influencer", "influencer")]),
         "financial_year" => ("which financial year?", FinancialYearChips()),
         _ => ("please provide the filter.", [])
     };
 
     private static string? ParseExportFilter(string kind, string text) => kind switch
     {
-        "customer_type" => text.Contains("dealer") || text.Contains("distributor") ? "1" : text.Contains("retailer") || text.Contains("customer") ? "2" : null,
+        "customer_type" => text.Contains("influencer") || text.Contains("इन्फ्लुएंसर") ? "3"
+            : text.Contains("dealer") || text.Contains("distributor") ? "1"
+            : text.Contains("retailer") || text.Contains("customer") ? "2" : null,
+        "audience" => text.Contains("influencer") || text.Contains("इन्फ्लुएंसर") ? "influencer"
+            : text.Contains("retailer") || text.Contains("रिटेलर") ? "retailer" : null,
         "financial_year" => System.Text.RegularExpressions.Regex.Match(text, @"\d{4}\s*-\s*\d{4}") is { Success: true } m ? m.Value.Replace(" ", "") : null,
         _ => null
     };

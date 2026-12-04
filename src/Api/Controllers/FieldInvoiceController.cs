@@ -1,3 +1,4 @@
+using Application.Common;
 using System.Security.Claims;
 using Api.Extensions;
 using Application.DTOs.NewInvoices;
@@ -57,12 +58,15 @@ public sealed class FieldInvoiceController : ControllerBase
         [FromQuery(Name = "approval_status")] int? approvalStatus,
         [FromQuery(Name = "from_date")] DateTime? fromDate,
         [FromQuery(Name = "to_date")] DateTime? toDate,
+        [FromQuery] string? audience,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         var filter = new NewInvoiceFilterDto
         {
+            // Retailer | Influencer tab, by the invoice's scheme - the same split as the CRM.
+            Audience = audience,
             RetailerSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
             ApprovalStatus = approvalStatus,
             FromDate = fromDate,
@@ -107,6 +111,7 @@ public sealed class FieldInvoiceController : ControllerBase
     [HttpGet("invoice-retailers")]
     public async Task<IActionResult> GetRetailers(
         [FromQuery] string? search,
+        [FromQuery] string? audience,
         [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 20,
         CancellationToken cancellationToken = default)
@@ -114,7 +119,7 @@ public sealed class FieldInvoiceController : ControllerBase
         // A page at a time, searched in SQL. Handing a phone every retailer the actor can
         // reach - fourteen thousand of them for a manager - is what made the picker hang.
         var result = await _newInvoiceRepository.GetRetailerOptionPageAsync(
-            search, CurrentUserId(), Math.Max(1, page), Math.Clamp(pageSize, 1, MaxPageSize), cancellationToken);
+            search, CurrentUserId(), Math.Max(1, page), Math.Clamp(pageSize, 1, MaxPageSize), cancellationToken, audience);
 
         return Ok(new
         {
@@ -122,6 +127,7 @@ public sealed class FieldInvoiceController : ControllerBase
             retailers = result.Items.Select(retailer => new
             {
                 id = retailer.Id,
+                customer_type = retailer.CustomerType,
                 owner_name = retailer.OwnerName,
                 shop_name = retailer.ShopName,
                 mobile = retailer.MobileNumber,
@@ -153,9 +159,11 @@ public sealed class FieldInvoiceController : ControllerBase
     /// would qualify for it - which is how a scheme built for one branch, zone or state
     /// reaches exactly the people working that area.</summary>
     [HttpGet("schemes")]
-    public async Task<IActionResult> GetSchemes(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetSchemes([FromQuery] string? audience, CancellationToken cancellationToken)
     {
-        var schemes = await _newInvoiceRepository.GetFieldSchemesAsync(CurrentUserId(), Today(), cancellationToken);
+        IEnumerable<FieldSchemeDto> schemes = await _newInvoiceRepository.GetFieldSchemesAsync(CurrentUserId(), Today(), cancellationToken);
+        if (LoyaltyAudience.IsInfluencer(audience) is bool influencerTab)
+            schemes = schemes.Where(x => (x.CustomerType == LoyaltyAudience.InfluencerSchemeType) == influencerTab);
         return Ok(new { status = "success", schemes = schemes.Select(scheme => ToSchemeCard(scheme, Request.PublicBaseUrl())) });
     }
 
