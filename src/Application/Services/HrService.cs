@@ -382,6 +382,36 @@ public sealed class HrService : IHrService
 
         attendance ??= new Attendance { UserId = userId, PunchinDate = date, CreatedAt = now };
 
+        // Re-using the day's row must not keep a punch-out that no longer belongs to it: the
+        // system row a leave writes (10:00-18:00, no GPS), or a punch-out at or before the new
+        // punch-in. Otherwise the old 18:00 / 8 hours stayed and the app saw the day as closed.
+        var previousType = attendance.WorkingType?.Trim() ?? string.Empty;
+        var wasLeaveRow = !isNewAttendance
+            && previousType is "Leave" or "Full Day Leave" or "First Half Leave" or "Second Half Leave"
+            && string.IsNullOrWhiteSpace(attendance.PunchinLatitude) && string.IsNullOrWhiteSpace(attendance.PunchinAddress);
+        var staleClose = attendance.PunchoutTime.HasValue
+            && (attendance.PunchoutDate ?? date).Date <= date && attendance.PunchoutTime.Value <= time;
+        // The leave's 18:00 / 8 hours close can also sit on a row whose type was already changed
+        // (e.g. an earlier CRM punch-in): recognise it by its shape while a leave covers the day.
+        var dayLeave = (await _repository.GetLeavesForUserDateRangeAsync(userId, date, date, cancellationToken))
+            .Where(x => x.Active == "Y" && x.Status != 2)
+            .OrderByDescending(x => x.Id)
+            .FirstOrDefault();
+        var leaveClose = dayLeave is not null
+            && attendance.PunchoutTime == new TimeSpan(18, 0, 0) && attendance.WorkedTime == "08:00:00"
+            && string.IsNullOrWhiteSpace(attendance.PunchoutLatitude) && string.IsNullOrWhiteSpace(attendance.PunchoutAddress);
+        if (!isNewAttendance && (wasLeaveRow || staleClose || leaveClose))
+        {
+            attendance.PunchoutDate = null;
+            attendance.PunchoutTime = null;
+            attendance.PunchoutLatitude = null;
+            attendance.PunchoutLongitude = null;
+            attendance.PunchoutAddress = string.Empty;
+            attendance.PunchoutImage = string.Empty;
+            attendance.PunchoutSummary = string.Empty;
+            attendance.WorkedTime = string.Empty;
+        }
+
         attendance.Active = "Y";
         attendance.PunchinTime = time;
         attendance.PunchinAddress ??= string.Empty;
@@ -392,7 +422,14 @@ public sealed class HrService : IHrService
         attendance.WorkedTime ??= string.Empty;
         attendance.AttendanceStatus ??= 0;
         attendance.PunchinSummary = request.PunchinSummary?.Trim() ?? string.Empty;
-        attendance.WorkingType = request.WorkingType?.Trim() ?? string.Empty;
+        // A half-day leave stays on the day (reports count 0.5 leave), as the app punch-in does.
+        attendance.WorkingType = dayLeave?.Type is "First Half Leave" or "Second Half Leave"
+            ? dayLeave.Type
+            : request.WorkingType?.Trim() ?? string.Empty;
+        if (attendance.PunchoutTime.HasValue)
+        {
+            attendance.WorkedTime = FormatWorkedTime(attendance.PunchinDate, time, attendance.PunchoutDate ?? date, attendance.PunchoutTime.Value);
+        }
         attendance.PunchinFrom = "Web";
         attendance.Flag = "true";
         attendance.TourId = tourId.ToString(CultureInfo.InvariantCulture);
@@ -418,8 +455,17 @@ public sealed class HrService : IHrService
     {
         var id = RequireId(request.Id, "Attendance id is required.");
         var attendance = await _repository.GetAttendanceEntityAsync(id, cancellationToken) ?? throw NotFound("Attendance not found");
-        attendance.PunchoutDate = DateTime.Today;
-        attendance.PunchoutTime = DateTime.Now.TimeOfDay;
+        // The CRM popup sends the punch-out time (and date, for a punch-out after midnight).
+        // Without them it falls back to now, as before.
+        var outTime = request.PunchoutTime is null ? DateTime.Now.TimeOfDay
+            : ParseTime(request.PunchoutTime) ?? throw BadRequest("Enter a valid punch-out time.");
+        var outDate = request.PunchoutDate?.Date ?? (request.PunchoutTime is null ? DateTime.Today : attendance.PunchinDate.Date);
+        if (outDate + outTime <= attendance.PunchinDate.Date + attendance.PunchinTime)
+        {
+            throw BadRequest("Punch-out time must be after the punch-in time.");
+        }
+        attendance.PunchoutDate = outDate;
+        attendance.PunchoutTime = outTime;
         attendance.PunchoutSummary = request.PunchoutSummary?.Trim() ?? string.Empty;
         attendance.WorkedTime = FormatWorkedTime(attendance.PunchinDate, attendance.PunchinTime, attendance.PunchoutDate.Value, attendance.PunchoutTime.Value);
         attendance.UpdatedAt = DateTime.UtcNow;

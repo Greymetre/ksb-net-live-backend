@@ -280,6 +280,8 @@ public sealed class AttendancePunchOutRequestDto
 {
     public ulong? Id { get; init; }
     public string? PunchoutSummary { get; init; }
+    public DateTime? PunchoutDate { get; init; }
+    public string? PunchoutTime { get; init; }
 }
 
 public sealed class AttendanceRejectRequestDto
