@@ -293,7 +293,15 @@ ORDER BY bs.id ASC", cancellationToken, ("@user_id", userId), ("@today", today))
             attendance.PunchinAddress = FirstNonEmpty(request.PunchinAddress, request.Address) ?? string.Empty;
             attendance.PunchinImage = imagePath;
             attendance.PunchinSummary = request.PunchinSummary ?? string.Empty;
-            attendance.WorkingType = request.Type.Trim();
+            // A half-day leave applied for today keeps the day marked as that leave (reports count
+            // it as 0.5 and a second-half punch-out is closed at 14:00).
+            var halfDayLeave = await _dbContext.Leaves
+                .Where(x => x.UserId == userId && x.Active == "Y" && x.Status != 2 && x.FromDate <= today && x.ToDate >= today
+                    && (x.Type == "First Half Leave" || x.Type == "Second Half Leave"))
+                .OrderByDescending(x => x.Id)
+                .Select(x => x.Type)
+                .FirstOrDefaultAsync(cancellationToken);
+            attendance.WorkingType = halfDayLeave ?? request.Type.Trim();
             attendance.AttendanceStatus ??= 0;
             attendance.PunchinFrom = "App";
             attendance.BeatId = request.Beats;

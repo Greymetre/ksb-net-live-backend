@@ -165,10 +165,25 @@ FROM users WHERE id = @id AND deleted_at IS NULL LIMIT 1", cancellationToken, ("
 
     private async Task MarkLeaveInAttendance(ulong userId, DateTime from, DateTime to, string type, string? reason, DateTime now, CancellationToken cancellationToken)
     {
+        var halfDay = type is "First Half Leave" or "Second Half Leave";
         for (var date = from; date <= to; date = date.AddDays(1))
         {
             var existing = await QueryScalar("SELECT id FROM attendances WHERE user_id = @user_id AND punchin_date = @date AND deleted_at IS NULL LIMIT 1", cancellationToken,
                 ("@user_id", userId), ("@date", date));
+            if (halfDay)
+            {
+                // A half-day leave is not a whole day off: the user still punches in for the other
+                // half. Writing a 10:00-18:00 punch-in/out here made the app treat the day as
+                // finished, so the user could not punch in. Leave the times alone - only tag a real
+                // punch-in that already exists; a later punch-in picks the leave up itself.
+                if (existing is not null and not DBNull)
+                {
+                    await Execute("UPDATE attendances SET working_type = @type, updated_at = @now WHERE id = @id", cancellationToken,
+                        ("@type", type), ("@now", now), ("@id", existing));
+                }
+                continue;
+            }
+
             if (existing is null or DBNull)
             {
                 await Execute(@"INSERT INTO attendances (active, user_id, punchin_date, punchin_time, punchin_address, punchin_image, punchout_date, punchout_time, punchout_address, punchout_image, punchin_summary, punchout_summary, worked_time, working_type, punchin_from, attendance_status, created_at, updated_at)
