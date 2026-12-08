@@ -203,7 +203,10 @@ public sealed class ProductsController : ControllerBase
             PartNo = form.PartNo,
             ProductName = form.ProductName,
             Mrp = form.Mrp,
-            Attachment = attachment ?? form.Attachment
+            Attachment = attachment ?? form.Attachment,
+            // Sent by the CRM popup (empty clears it). A client that leaves the field out keeps the
+            // stored description, as before.
+            Description = Request.HasFormContentType && Request.Form.ContainsKey("description") ? form.Description ?? string.Empty : null
         };
     }
 
@@ -242,5 +245,6 @@ public sealed class ProductFormRequest
     [FromForm(Name = "product_name")] public string? ProductName { get; set; }
     [FromForm(Name = "mrp")] public decimal? Mrp { get; set; }
     [FromForm(Name = "attachment")] public string? Attachment { get; set; }
+    [FromForm(Name = "description")] public string? Description { get; set; }
     [FromForm(Name = "attachment_file")] public IFormFile? AttachmentFile { get; set; }
 }
