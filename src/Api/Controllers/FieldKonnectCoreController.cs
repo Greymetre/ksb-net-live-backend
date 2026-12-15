@@ -21,12 +21,17 @@ public sealed class FieldKonnectCoreController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly IWebHostEnvironment _environment;
     private readonly IHrRepository _hr;
+    private readonly Api.Services.AddressLookupService _addressLookup;
+    private readonly ILogger<FieldKonnectCoreController> _logger;
 
-    public FieldKonnectCoreController(AppDbContext dbContext, IWebHostEnvironment environment, IHrRepository hr)
+    public FieldKonnectCoreController(AppDbContext dbContext, IWebHostEnvironment environment, IHrRepository hr,
+        Api.Services.AddressLookupService addressLookup, ILogger<FieldKonnectCoreController> logger)
     {
         _dbContext = dbContext;
         _environment = environment;
         _hr = hr;
+        _addressLookup = addressLookup;
+        _logger = logger;
     }
 
     [AcceptVerbs("GET", "POST")]
@@ -311,6 +316,7 @@ ORDER BY bs.id ASC", cancellationToken, ("@user_id", userId), ("@today", today))
             await AddBeatSchedules(userId, request.Beats, request.TourId, today, cancellationToken);
             await UpdateTourOnPunchIn(request, today, cancellationToken);
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await FillPunchAddress(attendance, punchOut: false, cancellationToken);
 
             var punchin = new
             {
@@ -365,12 +371,34 @@ ORDER BY bs.id ASC", cancellationToken, ("@user_id", userId), ("@today", today))
             attendance.UpdatedAt = now;
 
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await FillPunchAddress(attendance, punchOut: true, cancellationToken);
 
             return Ok(new { status = "success", message = "Punch Out successfully", punchout = ToAttendanceObject(attendance) });
         }
         catch (Exception exception)
         {
             return StatusCode(StatusCodes.Status500InternalServerError, new { status = "error", message = exception.Message });
+        }
+    }
+
+    /// <summary>The app sends coordinates only. Runs after the punch is saved, so a slow or failed
+    /// lookup can never cost the user the punch; the listing then falls back to the coordinates.</summary>
+    private async Task FillPunchAddress(Attendance attendance, bool punchOut, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(punchOut ? attendance.PunchoutAddress : attendance.PunchinAddress)) return;
+        try
+        {
+            var address = punchOut
+                ? await _addressLookup.FindAsync(attendance.PunchoutLatitude, attendance.PunchoutLongitude, cancellationToken)
+                : await _addressLookup.FindAsync(attendance.PunchinLatitude, attendance.PunchinLongitude, cancellationToken);
+            if (address.Length == 0) return;
+            if (punchOut) attendance.PunchoutAddress = address;
+            else attendance.PunchinAddress = address;
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Punch address lookup failed for attendance {AttendanceId}", attendance.Id);
         }
     }
 

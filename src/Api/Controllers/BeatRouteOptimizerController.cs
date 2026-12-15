@@ -423,7 +423,7 @@ ORDER BY [time] ASC", ct)).FirstOrDefault();
     /// two readings the one that lands in India wins. A pair that reads sensibly as named
     /// is left exactly as it is, so coordinates outside India are not rearranged.
     /// </summary>
-    private static (double? Latitude, double? Longitude) ResolvePair(string? latitude, string? longitude)
+    internal static (double? Latitude, double? Longitude) ResolvePair(string? latitude, string? longitude)
     {
         var (first, second) = ParsePair(latitude, longitude);
         if (!first.HasValue || !second.HasValue) return (null, null);

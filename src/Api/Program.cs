@@ -52,6 +52,7 @@ builder.Services.AddSingleton<Api.Services.HrPushNotifications>();
 builder.Services.AddScoped<Api.Services.UserPasswordResetService>();
 builder.Services.AddScoped<Api.Services.TwoFactorAuthService>();
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<Api.Services.AddressLookupService>();
 
 var jwt = builder.Configuration.GetSection("Jwt");
 var jwtKey = jwt["Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
