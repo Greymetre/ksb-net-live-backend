@@ -2284,6 +2284,9 @@ WHERE id = @user_id AND deleted_at IS NULL", cancellationToken, ("@user_id", cur
         if (IsPublicUrl(value)) return value;
         value = value.Replace("\\", "/", StringComparison.Ordinal).TrimStart('/');
         if (value.StartsWith("public/storage/", StringComparison.OrdinalIgnoreCase)) return value["public/".Length..];
+        // Newer KYC documents are stored under /uploads, not /storage.
+        if (value.StartsWith("public/uploads/", StringComparison.OrdinalIgnoreCase)) return value["public/".Length..];
+        if (value.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase)) return value;
         if (value.StartsWith("storage/", StringComparison.OrdinalIgnoreCase)) return value;
         return $"storage/{value}";
     }
