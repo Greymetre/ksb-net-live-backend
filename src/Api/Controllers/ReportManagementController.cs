@@ -1636,7 +1636,7 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
                 uniqueSku = details.Where(x => x.OrderId.HasValue && ids.Contains(x.OrderId.Value) && x.ProductId.HasValue && segmentProducts!.Contains(x.ProductId!.Value)).Select(x => x.ProductId).Distinct().Count();
             }
 
-            return new AsrPerformanceRow(user.Id, user.Name, Domain.Services.EmployeeStatus.Of(user.Active), 15, workingDays, target, visited,
+            return new AsrPerformanceRow(user.Id, user.EmployeeCodes ?? string.Empty, user.Name, Domain.Services.EmployeeStatus.Of(user.Active), 15, workingDays, target, visited,
                 target > 0 ? Math.Round(visited * 100m / target, 1) : 0, productive,
                 visited > 0 ? Math.Round(productive * 100m / visited, 1) : 0, newCounters,
                 orderQty, orderValue, uniqueSku,
@@ -3574,7 +3574,7 @@ public sealed record DealerPerformanceRow(Domain.Entities.Customer Dealer, Domai
 public sealed record PerformanceOrder(ulong Id, ulong? BuyerId, ulong? SellerId, ulong? ExecutiveId, ulong? CreatedBy, DateTime? OrderDate, long TotalQty, decimal GrandTotal);
 internal sealed record RfmOrderStat(ulong BuyerId, int Orders, DateTime LastOrder, decimal Value);
 
-public sealed record AsrPerformanceRow(ulong UserId, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, int Cumulative, string Zone, string Branch, string Designation, string ReportingManager)
+public sealed record AsrPerformanceRow(ulong UserId, string EmployeeCode, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, int Cumulative, string Zone, string Branch, string Designation, string ReportingManager)
 {
-    public object?[] Values() => [UserId, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, UniqueSku, Cumulative, Zone, Branch, Designation, ReportingManager];
+    public object?[] Values() => [EmployeeCode, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, UniqueSku, Cumulative, Zone, Branch, Designation, ReportingManager];
 }
