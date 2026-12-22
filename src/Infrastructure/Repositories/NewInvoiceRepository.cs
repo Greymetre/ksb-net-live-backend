@@ -46,7 +46,7 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         var actorDistributorCustomerId = await GetDistributorCustomerIdAsync(actorUserId, cancellationToken);
         var distributorCustomerId = actorDistributorCustomerId ?? filter.DistributorCustomerId;
         var scoped = await ApplyReportingScopeAsync(BaseQuery(distributorCustomerId), actorUserId, actorDistributorCustomerId, cancellationToken);
-        var query = ApplyFilters(scoped, filter);
+        var query = ApplyFilters(scoped, filter, await ResolveAssignedCustomerIdsAsync(filter, cancellationToken));
         var page = Pagination.Page(filter.Page);
         var pageSize = Pagination.PageSize(filter.PageSize);
         var total = await query.LongCountAsync(cancellationToken);
@@ -87,7 +87,7 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         var actorDistributorCustomerId = await GetDistributorCustomerIdAsync(actorUserId, cancellationToken);
         var distributorCustomerId = actorDistributorCustomerId ?? filter.DistributorCustomerId;
         var scoped = await ApplyReportingScopeAsync(BaseQuery(distributorCustomerId), actorUserId, actorDistributorCustomerId, cancellationToken);
-        var rows = ApplyFilters(scoped, filter);
+        var rows = ApplyFilters(scoped, filter, await ResolveAssignedCustomerIdsAsync(filter, cancellationToken));
         return await rows.GroupBy(_ => 1).Select(group => new NewInvoiceSummaryDto
         {
             TotalInvoices = group.Count(),
@@ -972,8 +972,17 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
 
     private const string LegacyInvoiceModelType = "App\\Models\\NewInvoice";
 
-    private IQueryable<InvoiceRow> ApplyFilters(IQueryable<InvoiceRow> query, NewInvoiceFilterDto filter)
+    private IQueryable<InvoiceRow> ApplyFilters(IQueryable<InvoiceRow> query, NewInvoiceFilterDto filter, HashSet<ulong>? assignedCustomerIds)
     {
+        // Zone, branch and employee filters arrive here already turned into the retailers
+        // they cover (see ResolveAssignedCustomerIdsAsync).
+        if (assignedCustomerIds is not null)
+        {
+            var assignedIds = assignedCustomerIds;
+            query = assignedIds.Count == 0
+                ? query.Where(_ => false)
+                : query.Where(x => assignedIds.Contains(x.Invoice.SecondaryCustomerId));
+        }
         if (filter.SecondaryCustomerIds is not null)
         {
             var customerIds = filter.SecondaryCustomerIds;
@@ -1003,33 +1012,6 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
         {
             var statuses = filter.ApprovalStatuses.ToArray();
             query = query.Where(x => statuses.Contains(x.Invoice.ApprovalStatus));
-        }
-        if (filter.BranchId.HasValue)
-        {
-            var employeeIds = _dbContext.Users.AsNoTracking()
-                .Where(x => x.PrimaryBranchId == filter.BranchId.Value
-                    || (x.BranchId != null && (x.BranchId == filter.BranchId.Value.ToString()
-                        || x.BranchId.StartsWith(filter.BranchId.Value + ",")
-                        || x.BranchId.EndsWith("," + filter.BranchId.Value)
-                        || x.BranchId.Contains("," + filter.BranchId.Value + ","))))
-                .Select(x => x.Id);
-            query = ApplyAssignedEmployeeFilter(query, employeeIds);
-        }
-        if (filter.DivisionIds is { Length: > 0 })
-        {
-            var employeeIds = _dbContext.Users.AsNoTracking()
-                .Where(x => x.DivisionId.HasValue && filter.DivisionIds.Contains(x.DivisionId.Value))
-                .Select(x => x.Id);
-            query = ApplyAssignedEmployeeFilter(query, employeeIds);
-        }
-        if (filter.AssignedUserId.HasValue)
-        {
-            // The invoices of the retailers this employee is assigned to - the same assignment
-            // the zone and branch filters read, narrowed to one person.
-            var employeeIds = _dbContext.Users.AsNoTracking()
-                .Where(x => x.Id == filter.AssignedUserId.Value)
-                .Select(x => x.Id);
-            query = ApplyAssignedEmployeeFilter(query, employeeIds);
         }
         if (filter.FromDate.HasValue) query = query.Where(x => x.Invoice.InvoiceDate.Date >= filter.FromDate.Value.Date);
         if (filter.ToDate.HasValue) query = query.Where(x => x.Invoice.InvoiceDate.Date <= filter.ToDate.Value.Date);
@@ -1073,11 +1055,77 @@ public sealed class NewInvoiceRepository : INewInvoiceRepository
     /// names neither" - and it was checked zone by zone against the old predicate before
     /// being changed.
     /// </summary>
-    private static IQueryable<InvoiceRow> ApplyAssignedEmployeeFilter(IQueryable<InvoiceRow> query, IQueryable<ulong> employeeIds) =>
-        query.Where(x =>
-            (x.Customer.AssignedEmployeeId.HasValue && employeeIds.Contains(x.Customer.AssignedEmployeeId.Value))
-            || (x.Customer.AssignedSalesExecutiveId.HasValue && employeeIds.Contains(x.Customer.AssignedSalesExecutiveId.Value))
-            || (x.Customer.AssignedFallbackEmployeeId.HasValue && employeeIds.Contains(x.Customer.AssignedFallbackEmployeeId.Value)));
+    /// <summary>
+    /// The retailers covered by the zone, branch and employee filters, or null when none of
+    /// them is set. The assignment lives in customers.custom_fields; the three persisted
+    /// assigned_* columns hold it, but SQL Server re-reads the JSON for every customer row
+    /// instead of using their indexes, and inside the invoice query that happened once per
+    /// row on each of the five queries one page makes - 15 to 40 seconds with a zone picked.
+    /// Here the assignment of the retailers that have invoices is read once, matched in
+    /// memory, and the resulting ids are reused for every query of the request. The rule is
+    /// unchanged: the first id in employee_id, or the first in sales_executive_id, or
+    /// executive_id when the JSON names neither.
+    /// </summary>
+    private async Task<HashSet<ulong>?> ResolveAssignedCustomerIdsAsync(NewInvoiceFilterDto filter, CancellationToken cancellationToken)
+    {
+        var divisions = filter.DivisionIds is { Length: > 0 } ? filter.DivisionIds : null;
+        if (!filter.BranchId.HasValue && divisions is null && !filter.AssignedUserId.HasValue) return null;
+
+        var key = $"{filter.BranchId}|{(divisions is null ? "" : string.Join(',', divisions.OrderBy(x => x)))}|{filter.AssignedUserId}";
+        if (_assignedFilterKey == key && _assignedCustomerIds is not null) return _assignedCustomerIds;
+
+        // Each filter is matched on its own and the retailer must pass all of them, exactly
+        // as the per-filter predicates did before.
+        var employeeSets = new List<HashSet<ulong>>();
+        if (filter.BranchId.HasValue)
+        {
+            var branchId = filter.BranchId.Value;
+            var branchText = branchId.ToString(CultureInfo.InvariantCulture);
+            employeeSets.Add((await _dbContext.Users.AsNoTracking()
+                .Where(x => x.PrimaryBranchId == branchId
+                    || (x.BranchId != null && (x.BranchId == branchText
+                        || x.BranchId.StartsWith(branchText + ",")
+                        || x.BranchId.EndsWith("," + branchText)
+                        || x.BranchId.Contains("," + branchText + ","))))
+                .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet());
+        }
+        if (divisions is not null)
+        {
+            employeeSets.Add((await _dbContext.Users.AsNoTracking()
+                .Where(x => x.DivisionId.HasValue && divisions.Contains(x.DivisionId.Value))
+                .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet());
+        }
+        if (filter.AssignedUserId.HasValue)
+        {
+            var userId = filter.AssignedUserId.Value;
+            employeeSets.Add((await _dbContext.Users.AsNoTracking().Where(x => x.Id == userId).Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet());
+        }
+
+        var result = new HashSet<ulong>();
+        if (employeeSets.All(x => x.Count > 0))
+        {
+            var invoicedCustomerIds = _dbContext.NewInvoices.AsNoTracking().Select(x => x.SecondaryCustomerId);
+            var assignments = await _dbContext.Customers.AsNoTracking()
+                .Where(x => invoicedCustomerIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.AssignedEmployeeId, x.AssignedSalesExecutiveId, x.AssignedFallbackEmployeeId })
+                .ToListAsync(cancellationToken);
+            foreach (var row in assignments)
+            {
+                if (employeeSets.All(set =>
+                        (row.AssignedEmployeeId.HasValue && set.Contains(row.AssignedEmployeeId.Value))
+                        || (row.AssignedSalesExecutiveId.HasValue && set.Contains(row.AssignedSalesExecutiveId.Value))
+                        || (row.AssignedFallbackEmployeeId.HasValue && set.Contains(row.AssignedFallbackEmployeeId.Value))))
+                    result.Add(row.Id);
+            }
+        }
+
+        _assignedFilterKey = key;
+        _assignedCustomerIds = result;
+        return result;
+    }
+
+    private string? _assignedFilterKey;
+    private HashSet<ulong>? _assignedCustomerIds;
 
     private IQueryable<InvoiceRow> BaseQuery(ulong? distributorCustomerId)
     {
