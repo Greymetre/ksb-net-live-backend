@@ -145,10 +145,8 @@ public sealed class TeamDashboardController : ControllerBase
         var pendingKycRetailers = retailerKycFields.Count(x => !IsKycApproved(x));
         var approvedYear = await approvedBase.CountAsync(x => x.CreatedAt >= yearStart && x.CreatedAt < yearEnd, ct);
 
-        var orderedBuyerIds = await _db.Orders.AsNoTracking()
-            .Where(x => x.DeletedAt == null && x.OrderDate >= yearStart && x.OrderDate < yearEnd && x.BuyerId.HasValue)
-            .Select(x => x.BuyerId!.Value).Distinct().ToListAsync(ct);
-        var buyersFromTeam = orderedBuyerIds.Count == 0 ? 0 : await customerBase.CountAsync(x => orderedBuyerIds.Contains(x.Id), ct);
+        // Retailers the team created, has assigned or took an order from, with an order this year.
+        var buyersFromTeam = await Api.Services.OrderedRetailerCount.CountAsync(_db, allVisibleIds, yearStart, yearEnd, ct);
 
         // ---------- Field activity: the promotional activities logged, grouped by meet type -
         // the same source the SFA app's field activity uses, not the attendance working type. --

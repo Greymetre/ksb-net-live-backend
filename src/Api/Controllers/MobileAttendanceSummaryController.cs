@@ -63,9 +63,8 @@ public sealed class MobileAttendanceSummaryController : ControllerBase
             && x.CustomFields != null && EF.Functions.Like(x.CustomFields, "%\"status\":\"approved\"%"));
         var approvedToday = await approvedBase.CountAsync(x => x.CreatedAt >= today && x.CreatedAt < tomorrow, ct);
         var approvedYear = await approvedBase.CountAsync(x => x.CreatedAt >= yearStart && x.CreatedAt < yearEnd, ct);
-        var orderedBuyerIds = await _db.Orders.AsNoTracking().Where(x => x.OrderDate >= yearStart && x.OrderDate < yearEnd && x.BuyerId.HasValue)
-            .Select(x => x.BuyerId!.Value).Distinct().ToListAsync(ct);
-        var secondaryWithOrder = await _db.Customers.AsNoTracking().CountAsync(x => x.Active == "Y" && x.CreatedBy.HasValue && visibleWithActor.Contains(x.CreatedBy.Value) && orderedBuyerIds.Contains(x.Id), ct);
+        // Same rule as the CRM sales dashboard: created, assigned or ordered through the team.
+        var secondaryWithOrder = await Api.Services.OrderedRetailerCount.CountAsync(_db, visibleWithActor, yearStart, yearEnd, ct);
 
         var data = new Dictionary<string, object?>
         {
