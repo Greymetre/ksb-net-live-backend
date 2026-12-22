@@ -1606,6 +1606,7 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
 
         var visitCounts = await VisitCounts(userIds, filter.StartDate, filter.EndDate, cancellationToken);
         var assignedCounts = await AssignedCustomerCounts(userIds, cancellationToken);
+        var retailerCounters = await RetailerCounterCounts(userIds, rangeEndExclusive, cancellationToken);
         // With a segment picked, the order columns read only that segment's lines.
         var segmentTotals = filter.SegmentId.HasValue ? await SegmentOrderTotalsAsync(orderIds, filter.SegmentId.Value, cancellationToken) : null;
         var segmentProducts = filter.SegmentId.HasValue ? await SegmentProductIdsAsync(filter.SegmentId.Value, cancellationToken) : null;
@@ -1641,12 +1642,13 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
                 visited > 0 ? Math.Round(productive * 100m / visited, 1) : 0, newCounters,
                 orderQty, orderValue, uniqueSku,
                 assignedCounts.GetValueOrDefault(user.Id, customers.Count(x => x.ExecutiveId == user.Id)),
+                retailerCounters.GetValueOrDefault(user.Id).Total, retailerCounters.GetValueOrDefault(user.Id).Active,
                 Name(divisions, user.DivisionId), BranchName(user, branches), Name(designations, user.DesignationId), Name(userNames, user.ReportingId));
         }).ToList();
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("ASR Performance");
-        var headers = new[] { "Employees Code", "Employees Name", "Employee Status", "Daily Visit Target", "Total Working Days", "Total Visit Target", "Total Visits", "Adherance %", "Total Productive Visits", "Productivity %", "New Counter Added", "Total Order Qty", "Total Order Value", "Unique SKU Ordered", "Total Cumulative Counter", "ZONE", "Branch", "Designation", "Reporting Manager" };
+        var headers = new[] { "Employees Code", "Employees Name", "Employee Status", "Daily Visit Target", "Total Working Days", "Total Visit Target", "Total Visits", "Adherance %", "Total Productive Visits", "Productivity %", "New Counter Added", "Total Order Qty", "Total Order Value", "Unique SKU Ordered", "Total Cumulative Counter", "Total Counter", "Active Counter", "ZONE", "Branch", "Designation", "Reporting Manager" };
         for (var column = 0; column < headers.Length; column++) sheet.Cell(1, column + 1).Value = headers[column];
         var outputRow = 2;
         foreach (var zoneGroup in rows.GroupBy(x => x.Zone))
@@ -1771,6 +1773,29 @@ ORDER BY s.created_at DESC, s.id DESC, sd.id ASC", cancellationToken);
 FROM check_in WHERE deleted_at IS NULL AND checkin_date >= '{start:yyyy-MM-dd}' AND checkin_date <= '{end:yyyy-MM-dd}'
 AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id", ct);
         return rows.ToDictionary(x => ULong(x, "user_id"), x => Convert.ToInt32(Obj(x, "visit_count"), CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Per employee: the retailers assigned to them or created by them (Total), and how
+    /// many of those have at least one order up to the end of the range (Active).</summary>
+    private async Task<Dictionary<ulong, (int Total, int Active)>> RetailerCounterCounts(ulong[] userIds, DateTime rangeEndExclusive, CancellationToken ct)
+    {
+        if (userIds.Length == 0) return [];
+        var ids = string.Join(',', userIds);
+        var end = rangeEndExclusive.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        var rows = await Query($@"SELECT r.user_id, COUNT(*) total_count, SUM(r.has_order) active_count
+FROM (SELECT a.user_id, CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.buyer_id = a.customer_id AND o.deleted_at IS NULL AND o.order_date < '{end}') THEN 1 ELSE 0 END has_order
+FROM (
+    SELECT CAST(c.executive_id AS bigint) user_id, CAST(c.id AS bigint) customer_id FROM customers c
+    WHERE c.customertype = 2 AND c.deleted_at IS NULL AND c.active = 'Y' AND c.executive_id IN ({ids}) AND (c.created_at IS NULL OR c.created_at < '{end}')
+    UNION
+    SELECT CAST(c.created_by AS bigint), CAST(c.id AS bigint) FROM customers c
+    WHERE c.customertype = 2 AND c.deleted_at IS NULL AND c.active = 'Y' AND c.created_by IN ({ids}) AND (c.created_at IS NULL OR c.created_at < '{end}')
+    UNION
+    SELECT CAST(ed.user_id AS bigint), CAST(c.id AS bigint) FROM employee_details ed
+    INNER JOIN customers c ON c.id = ed.customer_id AND c.customertype = 2 AND c.deleted_at IS NULL AND c.active = 'Y'
+    WHERE ed.deleted_at IS NULL AND (ed.active = 'Y' OR ed.active IS NULL) AND ed.user_id IN ({ids}) AND (c.created_at IS NULL OR c.created_at < '{end}')
+) a) r GROUP BY r.user_id", ct);
+        return rows.ToDictionary(x => ULong(x, "user_id"), x => (Convert.ToInt32(Obj(x, "total_count"), CultureInfo.InvariantCulture), Convert.ToInt32(Obj(x, "active_count"), CultureInfo.InvariantCulture)));
     }
 
     private async Task<Dictionary<ulong, int>> AssignedCustomerCounts(ulong[] userIds, CancellationToken ct)
@@ -3405,8 +3430,8 @@ WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({z
     private static void WriteTotal(IXLWorksheet sheet, int row, string label, IReadOnlyCollection<AsrPerformanceRow> rows, XLColor color)
     {
         var working = rows.Sum(x => x.WorkingDays); var target = rows.Sum(x => x.VisitTarget); var visited = rows.Sum(x => x.Visited); var productive = rows.Sum(x => x.Productive);
-        WriteRow(sheet, row, new object?[] { "", label, "", "", working, target, visited, target > 0 ? $"{Math.Round(visited * 100m / target, 1)} %" : "0 %", productive, visited > 0 ? $"{Math.Round(productive * 100m / visited, 1)} %" : "0 %", rows.Sum(x => x.NewCounters), rows.Sum(x => x.OrderQty), rows.Sum(x => x.OrderValue), rows.Sum(x => x.UniqueSku), rows.Sum(x => x.Cumulative), "", "", "", "" });
-        var range = sheet.Range(row, 1, row, 19); range.Style.Fill.BackgroundColor = color; range.Style.Font.Bold = true;
+        WriteRow(sheet, row, new object?[] { "", label, "", "", working, target, visited, target > 0 ? $"{Math.Round(visited * 100m / target, 1)} %" : "0 %", productive, visited > 0 ? $"{Math.Round(productive * 100m / visited, 1)} %" : "0 %", rows.Sum(x => x.NewCounters), rows.Sum(x => x.OrderQty), rows.Sum(x => x.OrderValue), rows.Sum(x => x.UniqueSku), rows.Sum(x => x.Cumulative), rows.Sum(x => x.TotalCounters), rows.Sum(x => x.ActiveCounters), "", "", "", "" });
+        var range = sheet.Range(row, 1, row, 21); range.Style.Fill.BackgroundColor = color; range.Style.Font.Bold = true;
         if (color != XLColor.Yellow) range.Style.Font.FontColor = XLColor.White;
     }
 }
@@ -3574,7 +3599,7 @@ public sealed record DealerPerformanceRow(Domain.Entities.Customer Dealer, Domai
 public sealed record PerformanceOrder(ulong Id, ulong? BuyerId, ulong? SellerId, ulong? ExecutiveId, ulong? CreatedBy, DateTime? OrderDate, long TotalQty, decimal GrandTotal);
 internal sealed record RfmOrderStat(ulong BuyerId, int Orders, DateTime LastOrder, decimal Value);
 
-public sealed record AsrPerformanceRow(ulong UserId, string EmployeeCode, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, int Cumulative, string Zone, string Branch, string Designation, string ReportingManager)
+public sealed record AsrPerformanceRow(ulong UserId, string EmployeeCode, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, int Cumulative, int TotalCounters, int ActiveCounters, string Zone, string Branch, string Designation, string ReportingManager)
 {
-    public object?[] Values() => [EmployeeCode, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, UniqueSku, Cumulative, Zone, Branch, Designation, ReportingManager];
+    public object?[] Values() => [EmployeeCode, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, UniqueSku, Cumulative, TotalCounters, ActiveCounters, Zone, Branch, Designation, ReportingManager];
 }
