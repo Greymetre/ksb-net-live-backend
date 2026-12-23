@@ -341,6 +341,9 @@ public static class PermissionCatalog
         // ---------- Reports Management ----------
         // ASR Performance
         new("asr_performance_report.export", "Export", "asr_performance_report", "ASR Performance", "reports", "Reports Management", "export", 2120, ["ASR_report_Download"], []),
+        // Distance Travelled (km per day from live locations + check-ins, and live-tracking health)
+        new("distance_travelled_report.view", "View", "distance_travelled_report", "Distance Travelled", "reports", "Reports Management", "view", 2122, [], []),
+        new("distance_travelled_report.export", "Export", "distance_travelled_report", "Distance Travelled", "reports", "Reports Management", "export", 2123, [], []),
         // Rating Report
         new("rating_report.view", "View Report", "rating_report", "Rating Report", "reports", "Reports Management", "view", 2130, ["asm_rating_report"], []),
         new("rating_report.export", "Export", "rating_report", "Rating Report", "reports", "Reports Management", "export", 2140, ["asm_rating_download", "asm_rating_detailed_download"], []),

@@ -19,7 +19,7 @@ namespace Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/reports")]
-public sealed class ReportManagementController : ControllerBase
+public sealed partial class ReportManagementController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IHrRepository _hr;
