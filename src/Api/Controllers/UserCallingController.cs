@@ -194,7 +194,12 @@ SELECT
        FROM orders o WHERE o.created_by=@uid AND o.deleted_at IS NULL AND CAST(COALESCE(o.order_date,o.created_at) AS date)=@d) AS total_order_value,
     (SELECT COUNT(*) FROM customers c WHERE c.customertype=3 AND c.deleted_at IS NULL
         AND (c.created_by=@uid OR c.executive_id=@uid
-             OR EXISTS (SELECT 1 FROM employee_details ed WHERE ed.customer_id=c.id AND ed.user_id=@uid AND ed.deleted_at IS NULL AND (ed.active='Y' OR ed.active IS NULL)))) AS total_influencer_registered
+             OR EXISTS (SELECT 1 FROM employee_details ed WHERE ed.customer_id=c.id AND ed.user_id=@uid AND ed.deleted_at IS NULL AND (ed.active='Y' OR ed.active IS NULL)))) AS total_influencer_registered,
+    -- Orders of the selected date's month (1st to last day) still waiting for dispatch:
+    -- status 1 Fully Dispatched, 2 Partially Dispatched and 4 Cancelled are left out.
+    (SELECT COUNT(*) FROM orders o WHERE o.created_by=@uid AND o.deleted_at IS NULL
+        AND CAST(COALESCE(o.order_date,o.created_at) AS date) BETWEEN DATEFROMPARTS(YEAR(@d), MONTH(@d), 1) AND EOMONTH(@d)
+        AND (o.status_id IS NULL OR o.status_id NOT IN (1, 2, 4))) AS pending_order_month
 FROM users u
 LEFT JOIN divisions dv ON dv.id=u.division_id
 LEFT JOIN designations dg ON dg.id=u.designation_id
@@ -265,7 +270,7 @@ FROM (
             Int(main, "total_visit"), Int(main, "total_order"), Int(ret, "r30"), Int(ret, "r60"), Int(ret, "r90"),
             Int(ret, "registered"), Int(ret, "order_active"),
             Int(ret, "order_inactive"), Int(main, "total_influencer_registered"), Dec(main, "total_order_value"),
-            monthTarget, Math.Round(monthAch, 2), ytdTarget, Math.Round(ytdAch, 2));
+            monthTarget, Math.Round(monthAch, 2), ytdTarget, Math.Round(ytdAch, 2), Int(main, "pending_order_month"));
     }
 
     /// <summary>Achievement in Lac for a date range, matching the User Target screen:
@@ -302,7 +307,8 @@ FROM (
         month_target = d.MonthTarget,
         month_achievement = d.MonthAchievement,
         ytd_target = d.YtdTarget,
-        ytd_achievement = d.YtdAchievement
+        ytd_achievement = d.YtdAchievement,
+        pending_order_month = d.PendingOrderMonth
     };
 
     private sealed record CallingDetail(
@@ -311,7 +317,7 @@ FROM (
         string WorkingType, string FirstCheckinTime, string LastCheckoutTime, long TotalVisit, long TotalOrder,
         long R30, long R60, long R90, long TotalRetailerRegistered, long TotalRetailerOrderActive,
         long TotalRetailerOrderInactive, long TotalInfluencerRegistered, decimal TotalOrderValue,
-        decimal MonthTarget, decimal MonthAchievement, decimal YtdTarget, decimal YtdAchievement);
+        decimal MonthTarget, decimal MonthAchievement, decimal YtdTarget, decimal YtdAchievement, long PendingOrderMonth);
 
     public sealed class CallingReportRequest
     {
