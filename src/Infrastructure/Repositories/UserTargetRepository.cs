@@ -229,12 +229,14 @@ public sealed class UserTargetRepository : IUserTargetRepository
             var secondary = await _dbContext.Orders.AsNoTracking()
                 .Where(x => x.OrderDate >= start && x.OrderDate <= end && x.CreatedBy == row.UserId.Value)
                 .GroupBy(_ => 1)
-                .Select(g => new { Value = g.Sum(x => x.SubTotal), Quantity = g.Sum(x => x.TotalQty) })
+                .Select(g => new { Value = g.Sum(x => x.GrandTotal), Quantity = g.Sum(x => x.TotalQty) })
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if ((secondary?.Value ?? 0) > 1)
+            // Full order value in Lac, no 1% deduction - the same achievement the ASR Performance,
+            // Rating Report, calling popup and SFA app show.
+            if ((secondary?.Value ?? 0) > 0)
             {
-                return (Math.Round(((secondary!.Value - (secondary.Value / 100m)) / 100000m), 2), secondary.Quantity);
+                return (Math.Round(secondary!.Value / 100000m, 2), secondary.Quantity);
             }
         }
 

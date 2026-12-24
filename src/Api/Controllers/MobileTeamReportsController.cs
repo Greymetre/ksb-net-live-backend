@@ -81,7 +81,7 @@ public sealed class MobileTeamReportsController : ControllerBase
         var targetRows = await _db.SalesTargetUsers.AsNoTracking().Where(x => x.UserId.HasValue && ids.Contains(x.UserId.Value) && x.Type == "secondary" && x.Year == now.Year)
             .Select(x => new { UserId = x.UserId!.Value, x.Month, Target = x.Target ?? 0, Qty = x.QuantityTarget ?? 0 }).ToListAsync(ct);
         var targetMap = targetRows.Where(x => MonthIndex(x.Month) == now.Month).GroupBy(x => x.UserId).ToDictionary(g => g.Key, g => (Target: g.Sum(y => y.Target), Qty: g.Sum(y => y.Qty)));
-        var yearTargetMap = targetRows.Where(x => { var m = MonthIndex(x.Month); return m >= 1 && m <= now.Month; }).GroupBy(x => x.UserId).ToDictionary(g => g.Key, g => (Target: g.Sum(y => y.Target), Qty: g.Sum(y => y.Qty)));
+        var yearTargetMap = targetRows.Where(x => { var m = MonthIndex(x.Month); return m >= 1 && m <= 12; }) /* YTD target = whole year (Jan-Dec), same everywhere */.GroupBy(x => x.UserId).ToDictionary(g => g.Key, g => (Target: g.Sum(y => y.Target), Qty: g.Sum(y => y.Qty)));
         var retailers = await RetailerCounts(ids, today, ct);
         var visits = await VisitCounts(ids, today, tomorrow, month, nextMonth, year, ct);
 

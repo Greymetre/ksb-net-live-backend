@@ -119,7 +119,8 @@ public sealed class TeamDashboardController : ControllerBase
                 .ToListAsync(ct);
 
         var currentMonthName = now.ToString("MMM", CultureInfo.InvariantCulture);
-        var ytdMonths = Enumerable.Range(1, now.Month)
+        // YTD target is the whole year's twelve months (Jan-Dec), the same everywhere.
+        var ytdMonths = Enumerable.Range(1, 12)
             .Select(month => CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(month))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 

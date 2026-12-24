@@ -259,7 +259,9 @@ AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id, YEAR(checkin_date
                         || string.Equals(x.Month, monthStart.ToString("MMMM", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)))
                     .Sum(x => x.Target ?? 0m);
                 var orderValue = orders.Where(x => x.UserId == user.Id && x.OrderDate >= monthStart && x.OrderDate < monthEnd).Sum(x => x.Value);
-                var achievement = orderValue > 1m ? Math.Round((orderValue - orderValue / 100m) / 100000m, 2) : 0m;
+                // Achievement is the full order value in Lac (no 1% deduction), the same figure as the ASR
+                // Performance report's Total Order Value.
+                var achievement = orderValue > 0m ? Math.Round(orderValue / 100000m, 2) : 0m;
                     // A closed month is scored against the full targets; the one still running
                     // against the part of them its elapsed days have earned.
                     var share = monthStart == currentMonth ? currentMonthShare : 1m;
@@ -1605,11 +1607,33 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
         var customers = await _db.Customers.AsNoTracking().Where(x => x.DeletedAt == null && x.Active == "Y").Select(x => new { x.Id, x.CreatedBy, x.ExecutiveId, x.CreatedAt }).ToListAsync(cancellationToken);
 
         var visitCounts = await VisitCounts(userIds, filter.StartDate, filter.EndDate, cancellationToken);
-        var assignedCounts = await AssignedCustomerCounts(userIds, cancellationToken);
+        // Total Cumulative Registered / Active Customer (In Order): retailers assigned to or created
+        // by the employee up to the end date, and how many of them have ever ordered. The Rating
+        // Report's Total Assigned Retailer / Active read the same figures.
         var retailerCounters = await RetailerCounterCounts(userIds, rangeEndExclusive, cancellationToken);
         // With a segment picked, the order columns read only that segment's lines.
         var segmentTotals = filter.SegmentId.HasValue ? await SegmentOrderTotalsAsync(orderIds, filter.SegmentId.Value, cancellationToken) : null;
         var segmentProducts = filter.SegmentId.HasValue ? await SegmentProductIdsAsync(filter.SegmentId.Value, cancellationToken) : null;
+
+        // MTD / YTD are read from the end date, not the selected range. MTD: the end date's month,
+        // full month target vs orders from the 1st up to the end date. YTD: the end date's year,
+        // the whole year's target (Jan-Dec) vs orders from 1 January up to the end date. Both in Lac.
+        var mtdStart = new DateTime(filter.EndDate.Year, filter.EndDate.Month, 1);
+        var ytdStart = new DateTime(filter.EndDate.Year, 1, 1);
+        var ytdOrders = await _db.Orders.AsNoTracking().Where(x => x.ExecutiveId.HasValue && userIds.Contains(x.ExecutiveId.Value)
+                && x.OrderDate >= ytdStart && x.OrderDate < rangeEndExclusive && x.DeletedAt == null)
+            .Select(x => new { x.Id, UserId = x.ExecutiveId!.Value, OrderDate = x.OrderDate!.Value, GrandTotal = (decimal?)x.GrandTotal ?? 0m })
+            .ToListAsync(cancellationToken);
+        var ytdSegmentTotals = filter.SegmentId.HasValue ? await SegmentOrderTotalsAsync(ytdOrders.Select(x => x.Id).ToArray(), filter.SegmentId.Value, cancellationToken) : null;
+        var periodOrderValues = ytdOrders
+            .Select(x => new { x.UserId, x.OrderDate, Value = ytdSegmentTotals is null ? x.GrandTotal : (ytdSegmentTotals.TryGetValue(x.Id, out var seg) ? seg.Value : 0m) })
+            .ToList();
+        var targetYear = filter.EndDate.Year;
+        var yearTargets = (await _db.SalesTargetUsers.AsNoTracking()
+                .Where(x => x.UserId.HasValue && userIds.Contains(x.UserId.Value) && x.Year == targetYear && x.Month != null)
+                .Select(x => new { UserId = x.UserId!.Value, x.Month, x.Target }).ToListAsync(cancellationToken))
+            .Select(x => new { x.UserId, Month = TargetMonthNumber(x.Month), Target = x.Target ?? 0m })
+            .Where(x => x.Month > 0).ToList();
         var rows = users.Select(user =>
         {
             var userOrders = orders.Where(x => x.ExecutiveId == user.Id).ToList();
@@ -1641,14 +1665,17 @@ INNER JOIN (SELECT customer_id, MIN(id) AS id FROM addresses WHERE deleted_at IS
                 target > 0 ? Math.Round(visited * 100m / target, 1) : 0, productive,
                 visited > 0 ? Math.Round(productive * 100m / visited, 1) : 0, newCounters,
                 orderQty, orderValue, uniqueSku,
-                assignedCounts.GetValueOrDefault(user.Id, customers.Count(x => x.ExecutiveId == user.Id)),
+                Math.Round(yearTargets.Where(x => x.UserId == user.Id && x.Month == filter.EndDate.Month).Sum(x => x.Target), 2),
+                Math.Round(periodOrderValues.Where(x => x.UserId == user.Id && x.OrderDate >= mtdStart).Sum(x => x.Value) / 100000m, 2),
+                Math.Round(yearTargets.Where(x => x.UserId == user.Id).Sum(x => x.Target), 2),
+                Math.Round(periodOrderValues.Where(x => x.UserId == user.Id).Sum(x => x.Value) / 100000m, 2),
                 retailerCounters.GetValueOrDefault(user.Id).Total, retailerCounters.GetValueOrDefault(user.Id).Active,
                 Name(divisions, user.DivisionId), BranchName(user, branches), Name(designations, user.DesignationId), Name(userNames, user.ReportingId));
         }).ToList();
 
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("ASR Performance");
-        var headers = new[] { "Employees Code", "Employees Name", "Employee Status", "Daily Visit Target", "Total Working Days", "Total Visit Target", "Total Visits", "Adherance %", "Total Productive Visits", "Productivity %", "New Counter Added", "Total Order Qty", "Total Order Value", "Unique SKU Ordered", "Total Cumulative Counter", "Total Counter", "Active Counter", "ZONE", "Branch", "Designation", "Reporting Manager" };
+        var headers = new[] { "Employees Code", "Employees Name", "Employee Status", "Daily Visit Target", "Total Working Days", "Total Visit Target", "Total Visits", "Adherance %", "Total Productive Visits", "Productivity %", "New Counter Added", "Total Order Qty", "Total Order Value", "MTD Target (Lac)", "MTD Achievement (Lac)", "YTD Target (Lac)", "YTD Achievement (Lac)", "Unique SKU Ordered", "Total Cumulative Registered", "Active Customer (In Order)", "ZONE", "Branch", "Designation", "Reporting Manager" };
         for (var column = 0; column < headers.Length; column++) sheet.Cell(1, column + 1).Value = headers[column];
         var outputRow = 2;
         foreach (var zoneGroup in rows.GroupBy(x => x.Zone))
@@ -1798,16 +1825,6 @@ FROM (
         return rows.ToDictionary(x => ULong(x, "user_id"), x => (Convert.ToInt32(Obj(x, "total_count"), CultureInfo.InvariantCulture), Convert.ToInt32(Obj(x, "active_count"), CultureInfo.InvariantCulture)));
     }
 
-    private async Task<Dictionary<ulong, int>> AssignedCustomerCounts(ulong[] userIds, CancellationToken ct)
-    {
-        if (userIds.Length == 0) return [];
-        var rows = await Query($@"SELECT user_id, COUNT(DISTINCT customer_id) customer_count FROM (
-SELECT CAST(executive_id AS bigint) user_id, CAST(id AS bigint) customer_id FROM customers WHERE deleted_at IS NULL AND active = 'Y' AND executive_id IN ({string.Join(',', userIds)})
-UNION SELECT CAST(ed.user_id AS bigint), CAST(ed.customer_id AS bigint) FROM employee_details ed INNER JOIN customers c ON c.id = ed.customer_id AND c.deleted_at IS NULL AND c.active = 'Y' WHERE ed.deleted_at IS NULL AND ed.user_id IN ({string.Join(',', userIds)})
-) assignments GROUP BY user_id", ct);
-        return rows.ToDictionary(x => ULong(x, "user_id"), x => Convert.ToInt32(Obj(x, "customer_count"), CultureInfo.InvariantCulture));
-    }
-
     private async Task<List<RetailerAssignmentPeriod>> RetailerAssignmentPeriods(ulong[] userIds, DateTime rangeEnd, CancellationToken ct)
     {
         if (userIds.Length == 0) return [];
@@ -1946,9 +1963,11 @@ assigned_at, unassigned_at FROM (
         // financial one, April of the chosen year to the following March.
         var isFinancialYear = string.Equals(filter.Period, "fy", StringComparison.OrdinalIgnoreCase);
         var isYtd = !isWeekly && !filter.Month.HasValue;
+        // The weekly report always covers the last seven days, so the screen does not send a year for it.
+        var ratingYear = filter.Year ?? indiaToday.Year;
         var yearStart = isFinancialYear
-            ? new DateTime(filter.Year!.Value, 4, 1)
-            : new DateTime(filter.Year!.Value, 1, 1);
+            ? new DateTime(ratingYear, 4, 1)
+            : new DateTime(ratingYear, 1, 1);
         var yearEnd = yearStart.AddYears(1);
         var start = isWeekly ? indiaToday.AddDays(-7) : (filter.Month.HasValue ? new DateTime(filter.Year!.Value, filter.Month.Value, 1) : yearStart);
         // A month that has not finished yet ends today, so it is scored on the days that
@@ -1959,7 +1978,6 @@ assigned_at, unassigned_at FROM (
         var end = isWeekly ? indiaToday
             : filter.Month.HasValue ? (monthEndsToday ? indiaToday.AddDays(1) : start.AddMonths(1))
             : yearIsRunning ? indiaToday.AddDays(1) : yearEnd;
-        var retailerAssignmentPeriods = await RetailerAssignmentPeriods(userIds, end, ct);
 
         const decimal marketWeight = 5m, visitWeight = 30m, salesWeight = 40m, promoWeight = 10m, retailerWeight = 15m;
 
@@ -1995,22 +2013,10 @@ assigned_at, unassigned_at FROM (
                 : await _db.Orders.AsNoTracking().Where(x => x.CreatedBy.HasValue && userIds.Contains(x.CreatedBy.Value)
                     && x.OrderDate >= periodStart && x.OrderDate < periodEnd && x.DeletedAt == null).Select(x => new { UserId = x.CreatedBy!.Value, Value = x.GrandTotal }).ToListAsync(ct);
             var visits = await VisitCounts(userIds, DateOnly.FromDateTime(periodStart), DateOnly.FromDateTime(periodEnd.AddDays(-1)), ct);
-            var assignmentsByUser = users.ToDictionary(x => x.Id,
-                x => RetailerAssignmentsForPeriod(retailerAssignmentPeriods, x.Id, periodStart, periodEnd));
-            var periodRetailerIds = assignmentsByUser.Values.SelectMany(x => x).Distinct().ToArray();
-            HashSet<ulong> activeRetailerIds;
-            if (periodRetailerIds.Length == 0) activeRetailerIds = new();
-            else if (filter.SegmentId.HasValue)
-                activeRetailerIds = (await (from o in _db.Orders.AsNoTracking()
-                    where o.BuyerId.HasValue && periodRetailerIds.Contains(o.BuyerId.Value) && o.OrderDate >= periodStart && o.OrderDate < periodEnd && o.DeletedAt == null
-                    join d in _db.OrderDetails.AsNoTracking() on (ulong?)o.Id equals d.OrderId
-                    join p in _db.Products.IgnoreQueryFilters() on d.ProductId equals p.Id
-                    where p.CategoryId == filter.SegmentId.Value
-                    select o.BuyerId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
-            else activeRetailerIds = (await _db.Orders.AsNoTracking()
-                .Where(x => x.BuyerId.HasValue && periodRetailerIds.Contains(x.BuyerId.Value)
-                    && x.OrderDate >= periodStart && x.OrderDate < periodEnd && x.DeletedAt == null)
-                .Select(x => x.BuyerId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+            // Active Retailer is read overall, not for the period: every retailer assigned to or
+            // created by the employee up to the end of the report, and how many of those have
+            // ever placed an order. Same figures as the ASR Performance Total Cumulative Registered / Active Customer (In Order).
+            var retailerCounters = await RetailerCounterCounts(userIds, periodEnd, ct);
 
             return users.Select(user =>
             {
@@ -2025,17 +2031,18 @@ assigned_at, unassigned_at FROM (
                     return monthTarget * ElapsedShare(monthStart);
                 });
                 var orderValue = orders.Where(x => x.UserId == user.Id).Sum(x => x.Value);
-                var achievement = orderValue > 1m ? Math.Round((orderValue - orderValue / 100m) / 100000m, 2) : 0m;
-                var assigned = assignmentsByUser.GetValueOrDefault(user.Id, []);
-                var active = assigned.Count(activeRetailerIds.Contains);
+                // Achievement is the full order value in Lac (no 1% deduction), the same figure as the ASR
+                // Performance report's Total Order Value.
+                var achievement = orderValue > 0m ? Math.Round(orderValue / 100000m, 2) : 0m;
+                var (assignedCount, active) = retailerCounters.GetValueOrDefault(user.Id);
                 var marketTarget = weekly ? 5m : Math.Round(20m * periodMonths, 2);
                 var visitTarget = weekly ? 50m : Math.Round(200m * periodMonths, 2);
                 var promotionalTarget = weekly ? 1m : Math.Round(4m * periodMonths, 2);
-                var score = CalculateRatingScores(marketDays, customerVisits, achievement, target, promotional, assigned.Count, active,
+                var score = CalculateRatingScores(marketDays, customerVisits, achievement, target, promotional, assignedCount, active,
                     marketTarget, visitTarget, promotionalTarget);
                 return new RatingReportRow(user.Id, BranchName(user, branches), user.EmployeeCodes ?? string.Empty, user.Name, Domain.Services.EmployeeStatus.Of(user.Active), Name(userNames, user.ReportingId), Name(divisions, user.DivisionId), null, score.FinalRating,
                     marketTarget, marketDays, score.MarketRatio, score.MarketRating, visitTarget, customerVisits, score.VisitRatio, score.VisitRating, Math.Round(target, 2), achievement, score.SalesRatio, score.SalesRating,
-                    promotional, score.PromoRatio, score.PromoRating, promotionalTarget, assigned.Count, active, score.ActiveRatio, score.ActiveRatingRatio, score.ActiveRating);
+                    promotional, score.PromoRatio, score.PromoRating, promotionalTarget, assignedCount, active, score.ActiveRatio, score.ActiveRatingRatio, score.ActiveRating);
             }).ToList();
         }
 
@@ -2078,7 +2085,7 @@ assigned_at, unassigned_at FROM (
 
         var headers = new List<string> { "Branch", "Emp Code", "ASR", "Employee Status", "Reporting Person", "Zone" };
         if (includeLastRating) headers.Add("LM Rating");
-        headers.AddRange(["CM Rating", "Tgt", "Ach", "% ACHD", "For Rating %", "Final Rating", "TGT", "Ach", "% ACHD", "For Rating %", "Final Rating", "TGT", "Ach", "% ACHD", "For Rating %", "Final Rating", "Tgt", "Ach", "% ACHD", "For Rating %", "Final Rating", "Total Registred Retailer", "Active", "Active %", "For Rating %", "Final Rating"]);
+        headers.AddRange(["CM Rating", "Tgt", "Ach", "% ACHD", "For Rating %", "Final Rating", "TGT", "Ach", "% ACHD", "For Rating %", "Final Rating", "TGT", "Ach", "% ACHD", "For Rating %", "Final Rating", "Tgt", "Ach", "% ACHD", "For Rating %", "Final Rating", "Total Assigned Retailer", "Active", "Active %", "For Rating %", "Final Rating"]);
         for (var i = 0; i < headers.Count; i++) sheet.Cell(3, i + 1).Value = headers[i];
 
         var outputRow = 4;
@@ -3425,13 +3432,16 @@ WHERE customertype = {memberType} AND deleted_at IS NULL AND executive_id IN ({z
         var first = (user.BranchId ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
         return ulong.TryParse(first, out var id) && branches.TryGetValue(id, out var name) ? name : string.Empty;
     }
+    /// <summary>salestargetusers.month holds "Jan" or "January"; 0 when it is neither.</summary>
+    private static int TargetMonthNumber(string? month) =>
+        DateTime.TryParseExact((month ?? string.Empty).Trim(), ["MMM", "MMMM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed.Month : 0;
     private static string Name(IReadOnlyDictionary<ulong, string> values, ulong? id) => id.HasValue && values.TryGetValue(id.Value, out var value) ? value : string.Empty;
     private static void WriteRow(IXLWorksheet sheet, int row, IReadOnlyList<object?> values) { for (var i = 0; i < values.Count; i++) sheet.Cell(row, i + 1).Value = XLCellValue.FromObject(values[i]); }
     private static void WriteTotal(IXLWorksheet sheet, int row, string label, IReadOnlyCollection<AsrPerformanceRow> rows, XLColor color)
     {
         var working = rows.Sum(x => x.WorkingDays); var target = rows.Sum(x => x.VisitTarget); var visited = rows.Sum(x => x.Visited); var productive = rows.Sum(x => x.Productive);
-        WriteRow(sheet, row, new object?[] { "", label, "", "", working, target, visited, target > 0 ? $"{Math.Round(visited * 100m / target, 1)} %" : "0 %", productive, visited > 0 ? $"{Math.Round(productive * 100m / visited, 1)} %" : "0 %", rows.Sum(x => x.NewCounters), rows.Sum(x => x.OrderQty), rows.Sum(x => x.OrderValue), rows.Sum(x => x.UniqueSku), rows.Sum(x => x.Cumulative), rows.Sum(x => x.TotalCounters), rows.Sum(x => x.ActiveCounters), "", "", "", "" });
-        var range = sheet.Range(row, 1, row, 21); range.Style.Fill.BackgroundColor = color; range.Style.Font.Bold = true;
+        WriteRow(sheet, row, new object?[] { "", label, "", "", working, target, visited, target > 0 ? $"{Math.Round(visited * 100m / target, 1)} %" : "0 %", productive, visited > 0 ? $"{Math.Round(productive * 100m / visited, 1)} %" : "0 %", rows.Sum(x => x.NewCounters), rows.Sum(x => x.OrderQty), rows.Sum(x => x.OrderValue), rows.Sum(x => x.MtdTarget), rows.Sum(x => x.MtdAchievement), rows.Sum(x => x.YtdTarget), rows.Sum(x => x.YtdAchievement), rows.Sum(x => x.UniqueSku), rows.Sum(x => x.TotalCounters), rows.Sum(x => x.ActiveCounters), "", "", "", "" });
+        var range = sheet.Range(row, 1, row, 24); range.Style.Fill.BackgroundColor = color; range.Style.Font.Bold = true;
         if (color != XLColor.Yellow) range.Style.Font.FontColor = XLColor.White;
     }
 }
@@ -3599,7 +3609,7 @@ public sealed record DealerPerformanceRow(Domain.Entities.Customer Dealer, Domai
 public sealed record PerformanceOrder(ulong Id, ulong? BuyerId, ulong? SellerId, ulong? ExecutiveId, ulong? CreatedBy, DateTime? OrderDate, long TotalQty, decimal GrandTotal);
 internal sealed record RfmOrderStat(ulong BuyerId, int Orders, DateTime LastOrder, decimal Value);
 
-public sealed record AsrPerformanceRow(ulong UserId, string EmployeeCode, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, int Cumulative, int TotalCounters, int ActiveCounters, string Zone, string Branch, string Designation, string ReportingManager)
+public sealed record AsrPerformanceRow(ulong UserId, string EmployeeCode, string UserName, string EmployeeStatus, int DailyTarget, int WorkingDays, int VisitTarget, int Visited, decimal Adherence, int Productive, decimal Productivity, int NewCounters, long OrderQty, decimal OrderValue, int UniqueSku, decimal MtdTarget, decimal MtdAchievement, decimal YtdTarget, decimal YtdAchievement, int TotalCounters, int ActiveCounters, string Zone, string Branch, string Designation, string ReportingManager)
 {
-    public object?[] Values() => [EmployeeCode, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, UniqueSku, Cumulative, TotalCounters, ActiveCounters, Zone, Branch, Designation, ReportingManager];
+    public object?[] Values() => [EmployeeCode, UserName, EmployeeStatus, DailyTarget, WorkingDays, VisitTarget, Visited, $"{Adherence} %", Productive, $"{Productivity} %", NewCounters, OrderQty, OrderValue, MtdTarget, MtdAchievement, YtdTarget, YtdAchievement, UniqueSku, TotalCounters, ActiveCounters, Zone, Branch, Designation, ReportingManager];
 }

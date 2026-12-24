@@ -241,12 +241,12 @@ FROM (
 ) x;",
             cancellationToken, ("@uid", (long)id), ("@d", reportDate))).FirstOrDefault();
 
-        // Target & achievement (in Lac), matching the User Target screen's metric. The year runs
-        // Jan..Dec (calendar year, not Apr..Mar): "month" = the selected date's month, "YTD" = from
-        // Jan 1 of that year up to the selected date.
+        // Target & achievement (in Lac), the same rule everywhere (ASR Performance, team dashboard,
+        // SFA app). The year runs Jan..Dec: month target = the selected date's month in full, YTD
+        // target = the whole year's twelve months; achievement = order value from the 1st of the
+        // month / 1 January up to the selected date.
         var d0 = DateTime.ParseExact(reportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var monthName = MonthOrder[d0.Month - 1];
-        var monthsUpTo = string.Join(",", MonthOrder.Take(d0.Month).Select(m => "'" + m + "'"));
         var monthStart = new DateTime(d0.Year, d0.Month, 1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var ytdStart = new DateTime(d0.Year, 1, 1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -254,7 +254,7 @@ FROM (
             "SELECT COALESCE(SUM(target),0) AS t FROM dbo.salestargetusers WHERE user_id=@uid AND year=@yr AND month=@mon;",
             cancellationToken, ("@uid", (long)id), ("@yr", d0.Year), ("@mon", monthName))).FirstOrDefault(), "t");
         var ytdTarget = Dec((await QueryRows(
-            $"SELECT COALESCE(SUM(target),0) AS t FROM dbo.salestargetusers WHERE user_id=@uid AND year=@yr AND month IN ({monthsUpTo});",
+            "SELECT COALESCE(SUM(target),0) AS t FROM dbo.salestargetusers WHERE user_id=@uid AND year=@yr;",
             cancellationToken, ("@uid", (long)id), ("@yr", d0.Year))).FirstOrDefault(), "t");
 
         var isPrimary = string.Equals(Str(main, "sales_type"), "Primary", StringComparison.OrdinalIgnoreCase);
@@ -274,7 +274,7 @@ FROM (
     }
 
     /// <summary>Achievement in Lac for a date range, matching the User Target screen:
-    /// Primary = SUM(primary_sales.net_amount)/100000; Secondary = (SUM(orders.sub_total) - 1%)/100000.</summary>
+    /// Primary = SUM(primary_sales.net_amount)/100000; Secondary = SUM(orders.grand_total)/100000 (no 1% deduction).</summary>
     private async Task<decimal> AchievementLacAsync(bool isPrimary, long uid, string empCode, string start, string end, CancellationToken cancellationToken)
     {
         if (isPrimary)
@@ -286,10 +286,10 @@ FROM (
             return v / 100000m;
         }
 
-        var sub = Dec((await QueryRows(
-            "SELECT COALESCE(SUM(sub_total),0) AS v FROM dbo.orders WHERE created_by=@uid AND deleted_at IS NULL AND CAST(order_date AS date) BETWEEN @s AND @e;",
+        var total = Dec((await QueryRows(
+            "SELECT COALESCE(SUM(grand_total),0) AS v FROM dbo.orders WHERE created_by=@uid AND deleted_at IS NULL AND CAST(order_date AS date) BETWEEN @s AND @e;",
             cancellationToken, ("@uid", uid), ("@s", start), ("@e", end))).FirstOrDefault(), "v");
-        return sub > 1m ? (sub - (sub / 100m)) / 100000m : 0m;
+        return total > 0m ? total / 100000m : 0m;
     }
 
     private static object ToResponse(CallingDetail d) => new

@@ -122,7 +122,9 @@ AND user_id IN ({string.Join(',', userIds)}) GROUP BY user_id, YEAR(checkin_date
                             || string.Equals(x.Month, monthStart.ToString("MMMM", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)))
                     .Sum(x => x.Target ?? 0m);
                 var orderValue = orders.Where(x => x.UserId == user.Id && x.OrderDate >= monthStart && x.OrderDate < monthEnd).Sum(x => x.Value);
-                var achievement = orderValue > 1m ? Math.Round((orderValue - orderValue / 100m) / 100000m, 2) : 0m;
+                // Achievement is the full order value in Lac (no 1% deduction), the same figure as the ASR
+                // Performance report's Total Order Value.
+                var achievement = orderValue > 0m ? Math.Round(orderValue / 100000m, 2) : 0m;
 
                 var share = monthStart == currentMonth ? currentMonthShare : 1m;
                 var marketTarget = Math.Round(20m * share, 2);
